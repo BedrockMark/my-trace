@@ -15,7 +15,7 @@ if [[ $# != 4 ]]; then
     exit 2
 fi
 
-module load CUDA
+module load cuda
 
 export PYTHONUNBUFFERED=1
 export DIFFSYNTH_MODEL_BASE_PATH="$PWD/.temp/diffsynth-models"
