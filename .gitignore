@@ -1,0 +1,10 @@
+.env
+.temp/
+.superpowers/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+reference/
+data/drawings/
+data/faces/
