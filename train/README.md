@@ -13,7 +13,7 @@ cd my-trace
 mkdir -p outputs/plan3 .temp
 ```
 
-In WinSCP, open `E:\school\playground\my_trace\outputs\plan3` in the **local** pane and `my-trace/outputs/plan3` inside the server checkout in the **remote** pane. Drag the whole **`dataset`** folder from left to right. The remote `dataset/` folder should directly contain `bundle.json`, `probe.csv`, `train.csv`, `holdout.csv`, and the `train/` and `holdout/` subfolders. This is the only upload needed for the probe.
+In WinSCP, open `E:\school\playground\my_trace\outputs\plan3` in the **local** pane and `my-trace/outputs/plan3` inside the server checkout in the **remote** pane. Drag the whole **`dataset`** folder from left to right. The remote `dataset/` folder should directly contain `bundle.json`, `probe.csv`, `train.csv`, `holdout.csv`, and the `train/` and `holdout/` subfolders.
 
 ### 2. Set your email and install the trainer
 
@@ -21,7 +21,7 @@ Run on the server from the same checkout. Replace `you@example.com` with the ema
 
 ```bash
 printf 'EMAIL=%s\n' 'you@example.com' > .env
-module load CUDA
+module load cuda
 python3 -m venv .temp/diffsynth-venv
 source .temp/diffsynth-venv/bin/activate
 git clone https://github.com/modelscope/DiffSynth-Studio.git .temp/DiffSynth-Studio
@@ -32,22 +32,32 @@ python -c 'import torch; assert torch.version.cuda, "Install a CUDA-enabled PyTo
 
 If the last command reports a CPU-only build, use the Linux pip command for the CUDA version available on your cluster, then repeat the check. This check reads the installed build's CUDA version without opening a GPU on the login node. [PyTorch installation selector](https://pytorch.org/get-started/locally/)
 
-### 3. Submit and collect the result
+### 3. Stage the model files
 
-Run the following from the server checkout root. The first command checks the uploaded probe files. Review the dry-run command before running the last line. The batch job runs `module load CUDA` before starting Python on the GPU node.
+Run this from the server checkout on a host that can reach ModelScope. It downloads the four Animate shards, the converted VAE, T5 and CLIP weights, and the UMT5 tokenizer into `.temp/diffsynth-models/`. This step uses no GPU.
 
 ```bash
-source .temp/diffsynth-venv/bin/activate
-python -c 'from pathlib import Path; from train.animate_probe import read_probe; print("Probe dataset (size, frames)", read_probe(Path("outputs/plan3/dataset")))'
-python -m pipeline.slurm.submit --out outputs/plan3/probe --dry-run
-python -m pipeline.slurm.submit --out outputs/plan3/probe
+.temp/diffsynth-venv/bin/python -m train.animate_models
+```
+
+If the login node also blocks ModelScope, run `uv run --with modelscope python -m train.animate_models` from the local checkout on a machine that can reach it. Then copy `.temp/diffsynth-models/` into `.temp/` in the server checkout with WinSCP. Keep the repository and tokenizer subdirectories intact.
+
+### 4. Submit and collect the result
+
+Run these commands from the server checkout root. The submitter checks the staged files before it calls `sbatch` and tells DiffSynth to load them offline. The batch job runs `module load cuda` before starting Python on the GPU node.
+
+```bash
+probe_python=.temp/diffsynth-venv/bin/python
+"$probe_python" -c 'from pathlib import Path; from train.animate_probe import read_probe; print("Probe dataset (size, frames)", read_probe(Path("outputs/plan3/dataset")))'
+"$probe_python" -m pipeline.slurm.submit --out outputs/plan3/probe --dry-run
+"$probe_python" -m pipeline.slurm.submit --out outputs/plan3/probe
 ```
 
 Slurm prints the job ID. Check the queue with `squeue -u "$USER"` or wait for the email. When the job ends, use WinSCP to download `outputs/plan3/probe/` and the matching `outputs/plan3/slurm-logs/trace-animate-probe-<job-id>.log` from the server. A successful run writes `probe-result.json`, `loss.csv` and `step-2.safetensors` in `probe/`. Send back the log if the job fails before it creates the output folder. Bring the result and log into this chat so we can choose the first training configuration.
 
 ### Cluster notes
 
-The job requests one `gpu:l40s:1`, 96 GB system RAM and at most three hours. Model files download from ModelScope to `.temp/diffsynth-models/`. If compute nodes lack ModelScope access, pre-stage the Animate `diffusion_pytorch_model*.safetensors` shards under `Wan-AI/Wan2.2-Animate-14B/` and the tokenizer under `Wan-AI/Wan2.1-T2V-1.3B/google/umt5-xxl/`. DiffSynth redirects the shared VAE, T5 and CLIP files to `DiffSynth-Studio/Wan-Series-Converted-Safetensors/` using the stems in `animate_probe.py` with a `.safetensors` extension. Run submission with `DIFFSYNTH_SKIP_DOWNLOAD=True` to use pre-staged files. [DiffSynth Wan model loader](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/diffsynth/pipelines/wan_video.py)
+The job requests one `gpu:l40s:1`, 96 GB system RAM and at most three hours. On clusters where compute nodes can reach ModelScope, set `DIFFSYNTH_SKIP_DOWNLOAD=False` when submitting to allow downloads in the batch job. [DiffSynth Wan model loader](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/diffsynth/pipelines/wan_video.py)
 
 Use a new `--out` directory for retries. The probe measures GPU capacity, peak CUDA reserved memory and elapsed time. Use the measured headroom and step timing to choose the first training run's clip size and checkpoint interval. If the memory check fails, the next candidate in the design is pose-guided Wan2.1 VACE.
 

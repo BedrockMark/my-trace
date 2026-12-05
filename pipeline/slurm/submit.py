@@ -1,12 +1,14 @@
 """Submit the Wan compatibility job from the synced checkout."""
 
 import argparse
+import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
 
 from pipeline.env import PROJECT_ROOT, load_env
+from train.animate_models import MODELS_DIR, check_model_files
 
 
 def probe_command(root, dataset, trainer, output):
@@ -36,9 +38,14 @@ def main():
     args = parser.parse_args()
     try:
         command = probe_command(PROJECT_ROOT, args.dataset, args.trainer, args.out)
+        offline = os.environ.get("DIFFSYNTH_SKIP_DOWNLOAD", "True").lower() == "true"
+        if offline:
+            command.insert(2, "--export=ALL,DIFFSYNTH_SKIP_DOWNLOAD=True")
         if args.dry_run:
             print(shlex.join("--mail-user=<EMAIL>" if arg.startswith("--mail-user=") else arg for arg in command))
             return
+        if offline:
+            check_model_files(PROJECT_ROOT / MODELS_DIR)
         (PROJECT_ROOT / "outputs/plan3/slurm-logs").mkdir(parents=True, exist_ok=True)
         subprocess.run(command, check=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
