@@ -109,3 +109,49 @@ def test_report_counts_by_character_status_shot(tmp_path):
     assert "| cat_ear | train | full | 2 |" in md
     assert "| cat_ear | dropped | full | 1 |" in md
     assert "train drawings (non-duplicate): 2" in md
+
+
+def test_rebuild_refuses_when_indices_shift(tmp_path):
+    vy, out = make_project(tmp_path)
+    rows = build(vy, out)
+    rows[2].caption = "reviewed"
+    write_manifest(rows, out / "manifest.jsonl")
+    a, b, c = frame(1), frame(2), frame(3)
+    write_video([c] * 2 + [a] * 2 + [b] * 4 + [a] * 4, tmp_path / "v1.mkv", 4)  # first hold now splits
+    import pytest
+    with pytest.raises(ValueError, match="v1/0001"):
+        build(vy, out)
+    assert read_manifest(out / "manifest.jsonl")[2].caption == "reviewed"  # nothing overwritten
+
+
+def test_duplicates_ignore_different_subtitles(tmp_path):
+    big = 1080
+    base = np.full((big, big), 235, np.uint8)
+    rng = np.random.default_rng(5)
+    for _ in range(20):
+        p1 = tuple(int(v) for v in rng.integers(350, 750, 2))
+        p2 = tuple(int(v) for v in rng.integers(350, 750, 2))
+        cv2.line(base, p1, p2, 125, 4)
+    other = base.copy()
+    cv2.circle(other, (540, 540), 150, 125, 4)
+
+    def sub(img, text):
+        out = img.copy()
+        cv2.putText(out, text, (150, 980), cv2.FONT_HERSHEY_SIMPLEX, 1.4, 0, 3, cv2.LINE_AA)
+        return out
+
+    vid = tmp_path / "s.mkv"
+    with av.open(str(vid), "w") as cont:
+        s = cont.add_stream("ffv1", rate=4)
+        s.width, s.height, s.pix_fmt = big, big, "gray"
+        for f in [sub(base, "hello there friends")] * 3 + [other] * 3 + [sub(base, "goodbye my world now")] * 3:
+            for p in s.encode(av.VideoFrame.from_ndarray(f, format="gray")):
+                cont.mux(p)
+        for p in s.encode():
+            cont.mux(p)
+    vy = tmp_path / "videos.yaml"
+    vy.write_text(yaml.safe_dump([{"id": "s", "file": str(vid), "character": "bob", "status": "reserve",
+                                   "end_card_start_s": None}]))
+    rows = build(vy, tmp_path / "data")
+    assert len(rows) == 3
+    assert rows[2].duplicate_of == "s/0000"
