@@ -18,5 +18,5 @@ Cat-ear girl pencil-animation pipeline. Design: `docs/superpowers/specs/2026-12-
 - User approves the sample-sufficiency gate after the first training run and every finished video (contact sheet + mp4).
 
 ## Git
-- Commit permission: granted by user (2026-12-05) — commit and push without asking. No remote yet: pushes report "no upstream".
+- Commit permission: granted by user (2026-12-05) — commit and push without asking. Remote: `origin` → github.com/BedrockMark/my-trace (main tracks origin/main).
 - Not versioned: `reference/` (source videos), `data/drawings/`, `data/faces/` (regenerable images).
