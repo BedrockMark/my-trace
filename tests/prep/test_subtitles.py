@@ -90,3 +90,15 @@ def test_figure_bbox_keeps_figure_cut_by_frame():
     cv2.circle(img, (540, 1000), 300, 120, 4)  # big head running off the bottom
     x0, y0, x1, y1 = figure_bbox(img)
     assert y1 == 1080 and abs(y0 - 700) <= 6
+
+
+def test_dark_pencil_on_a_line_not_masked():
+    """Dark (but not black) pencil fragments along a floor line are not typed text."""
+    img = pencil_figure()
+    rng = np.random.default_rng(1)
+    x = 100
+    while x < 1000:  # broken stroke: short dark pieces with small gaps
+        n = int(rng.integers(8, 25))
+        cv2.line(img, (x, 950), (x + n, 951), 60, 4)
+        x += n + int(rng.integers(3, 8))
+    assert not typed_text_mask(img).any()

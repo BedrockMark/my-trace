@@ -1,6 +1,7 @@
 """Detect and inpaint typed (font) text; keep hand-drawn marks.
 
-Typed text is near-black (< TEXT_MAX) with uniform stroke width; pencil is mid-grey.
+Typed text is near-black (< TEXT_MAX, 10th percentile < TEXT_CORE_MAX) with uniform stroke
+width; pencil is mid-grey and even its darkest strokes stay above ~45 (Ruling, final review).
 A dark connected component counts as typed text when its stroke half-width (distance
 transform on its ridge) has std < STROKE_STD_MAX and it has >= MIN_SIBLINGS other
 uniform-stroke components on the same text line. The mask is dilated DILATE px and
@@ -16,6 +17,7 @@ import cv2
 import numpy as np
 
 TEXT_MAX = 70
+TEXT_CORE_MAX = 25  # typed text cores are near 0; dark pencil bottoms out ~45+
 STROKE_STD_MAX = 1.0
 MIN_SIBLINGS = 3
 BASELINE_TOL = 6
@@ -55,6 +57,8 @@ def typed_text_mask(img: np.ndarray) -> np.ndarray:
         if area < MIN_AREA:
             continue
         comp = labels[y:y + h, x:x + w] == i
+        if np.percentile(img[y:y + h, x:x + w][comp], 10) >= TEXT_CORE_MAX:
+            continue
         if _stroke_width_std(np.pad(comp, 1)) < STROKE_STD_MAX:
             boxes.append((i, (int(x), int(y), int(w), int(h))))
     lines = {

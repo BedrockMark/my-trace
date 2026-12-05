@@ -155,3 +155,12 @@ def test_duplicates_ignore_different_subtitles(tmp_path):
     rows = build(vy, tmp_path / "data")
     assert len(rows) == 3
     assert rows[2].duplicate_of == "s/0000"
+
+
+def test_report_lists_train_by_shot_and_expression(tmp_path):
+    vy, out = make_project(tmp_path)
+    rows = build(vy, out)
+    rows[0].expression = "neutral"
+    md = report(rows)
+    assert "## Train by shot (non-duplicate)" in md and "| full | 2 |" in md
+    assert "## Train by expression" in md and "| neutral | 1 |" in md

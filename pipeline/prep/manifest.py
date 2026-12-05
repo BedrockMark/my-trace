@@ -202,6 +202,8 @@ def report(rows: list[ManifestRow]) -> str:
             f"{sum(r in usable for r in vr)} | {sum(r.duplicate_of is not None for r in vr)} | "
             f"{sum(r.status == 'dropped' for r in vr)} |"
         )
+    lines += ["", "## Train by shot (non-duplicate)", "", "| shot | count |", "|---|---|"]
+    lines += [f"| {s} | {n} |" for s, n in sorted(Counter(r.shot for r in train).items())]
     labelled = [r for r in train if r.expression]
     if labelled:
         lines += ["", "## Train by expression", "", "| expression | count |", "|---|---|"]

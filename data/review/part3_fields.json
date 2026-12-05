@@ -1,0 +1,222 @@
+{
+ "40931624627/0000": {
+  "caption": "peeking in from the right edge, standing",
+  "expression": "neutral"
+ },
+ "40931624627/0001": {
+  "caption": "peeking in from the right edge, standing",
+  "expression": "neutral"
+ },
+ "40931624627/0002": {
+  "caption": "stepping in from the right edge, body half visible",
+  "expression": "neutral"
+ },
+ "40931624627/0003": {
+  "caption": "walking in from the right edge",
+  "expression": "neutral"
+ },
+ "40931624627/0004": {
+  "caption": "running in from the right, hair streaming behind",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0005": {
+  "caption": "running leftward, leaning forward, hair streaming behind",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0006": {
+  "caption": "running leftward, one leg raised, hair and tail streaming",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0007": {
+  "caption": "running leftward, slowing down, hair and tail streaming",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0008": {
+  "caption": "skidding to a stop, one leg kicked back, tail curled up",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0009": {
+  "caption": "stopping, standing with one leg stepping back, tail curled",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0010": {
+  "caption": "standing still facing viewer, arms at sides",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0011": {
+  "caption": "standing still facing viewer, arms at sides, tail curled",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0012": {
+  "caption": "standing facing viewer, arms at sides, tail curled up",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0013": {
+  "caption": "standing, head tilted, hair swaying",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0014": {
+  "caption": "standing, head tilted, hair swinging to one side",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0015": {
+  "caption": "standing, head tilted, looking at viewer",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0016": {
+  "caption": "standing facing viewer, tail curled at side",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0017": {
+  "caption": "standing facing viewer, tail swishing to the side",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0018": {
+  "caption": "standing facing viewer, tail stretched out to the side",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0019": {
+  "caption": "standing facing viewer, startled marks above head",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0020": {
+  "caption": "startled, paws raised to chest, cursor icon above head",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0021": {
+  "caption": "squashed down in shock, hair flaring, paws at chest, cursor above",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0022": {
+  "caption": "sinking down in shock, hair flaring, paws at chest, legs cut by frame",
+  "expression": "shocked"
+ },
+ "40931624627/0023": {
+  "caption": "dropping out of frame at bottom, only head and paws visible, motion lines",
+  "expression": "shocked"
+ },
+ "40931624627/0024": {
+  "caption": "fallen out the bottom of the frame, only ear tips visible, cursor icon above",
+  "expression": "other"
+ },
+ "40931624627/0025": {
+  "caption": "empty frame, character off screen",
+  "expression": "other"
+ },
+ "40931624627/0026": {
+  "caption": "dropping in from the top, only feet visible",
+  "expression": "other"
+ },
+ "40931624627/0027": {
+  "caption": "dropping in from the top, legs and shirt hem visible",
+  "expression": "other"
+ },
+ "40931624627/0028": {
+  "caption": "falling from the top of the frame, paws at chest, hair and tail flying up",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0029": {
+  "caption": "falling in from the top, paws at chest, hair and tail flying up, motion lines",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0030": {
+  "caption": "falling in from the top, paws at chest, tail and hair flying up",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0031": {
+  "caption": "landing after the fall, paws at chest, tail up",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0032": {
+  "caption": "landed in a wide crouch, startled cat eyes, tail up",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0033": {
+  "caption": "crouching after landing, looking up warily, tail raised",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0034": {
+  "caption": "crouched on all fours like a cat, tail raised, wide cat eyes",
+  "expression": "shocked",
+  "shot": "full"
+ },
+ "40931624627/0035": {
+  "caption": "crouched on all fours like a cat, tail raised, staring",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0036": {
+  "caption": "crouching like a cat, stepping one foot forward, tail raised",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0037": {
+  "caption": "crouching like a cat, creeping forward, tail raised",
+  "expression": "neutral",
+  "shot": "full"
+ },
+ "40931624627/0038": {
+  "caption": "sitting crouched like a cat, half-lidded unimpressed look, tail raised",
+  "expression": "sleepy",
+  "shot": "full"
+ },
+ "40931624627/0039": {
+  "caption": "sitting crouched, winking with one eye shut, tail curved up",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0040": {
+  "caption": "sitting with legs tucked, big glossy eyes, small frown, tail curled up",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0041": {
+  "caption": "sitting with legs tucked, big glossy eyes, tail curled behind",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0042": {
+  "caption": "sitting with legs tucked, paws in lap, big glossy eyes, tail curled",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0043": {
+  "caption": "sitting with legs tucked, paws in lap, big glossy eyes, tail swishing",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0044": {
+  "caption": "sitting with legs tucked, head turning, eyes shut mid-turn, tail along the floor",
+  "expression": "other",
+  "shot": "full"
+ },
+ "40931624627/0045": {
+  "caption": "sitting with legs tucked, glancing aside with big glossy eyes, tail along the floor",
+  "expression": "other",
+  "shot": "full"
+ }
+}

@@ -2,7 +2,7 @@
  "drawing_id": "40931624627/0024",
  "width": 1080,
  "height": 1080,
- "status": "needs_manual",
+ "status": "corrected",
  "body": {
   "nose": [
    0.0,
@@ -105,5 +105,41 @@
    0.0
   ]
  },
- "extended": {}
+ "extended": {
+  "ear_tip_l": [
+   545.0,
+   995.0,
+   1.0
+  ],
+  "ear_tip_r": [
+   392.0,
+   1033.0,
+   1.0
+  ],
+  "tail_base": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "tail_mid": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "tail_tip": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "hair_tip_l": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "hair_tip_r": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ }
 }
