@@ -13,21 +13,19 @@
 |---|---|---|---|
 | bob | dropped | full | 7 |
 | bob | dropped | medium | 2 |
-| bob | reserve | close_up | 373 |
-| bob | reserve | extreme_close_up | 8 |
-| bob | reserve | full | 59 |
-| bob | reserve | medium | 272 |
+| bob | reserve | close_up | 309 |
+| bob | reserve | extreme_close_up | 1 |
+| bob | reserve | full | 69 |
+| bob | reserve | medium | 333 |
 | cat_ear | dropped | close_up | 1 |
 | cat_ear | dropped | full | 5 |
-| cat_ear | train | close_up | 81 |
-| cat_ear | train | extreme_close_up | 7 |
-| cat_ear | train | full | 91 |
-| cat_ear | train | medium | 146 |
+| cat_ear | train | close_up | 9 |
+| cat_ear | train | full | 177 |
+| cat_ear | train | medium | 139 |
 | multi | dropped | full | 2 |
-| multi | reserve | close_up | 136 |
-| multi | reserve | extreme_close_up | 7 |
-| multi | reserve | full | 17 |
-| multi | reserve | medium | 91 |
+| multi | reserve | close_up | 88 |
+| multi | reserve | full | 23 |
+| multi | reserve | medium | 140 |
 
 ## Per video
 

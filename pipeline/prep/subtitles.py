@@ -22,6 +22,9 @@ BASELINE_TOL = 6
 DILATE = 3
 MIN_AREA = 4
 FIGURE_DELTA = 40
+BG_KERNEL = 25
+MIN_STROKE_AREA = 40
+EDGE_BAND = 12
 
 
 def _stroke_width_std(comp: np.ndarray) -> float:
@@ -73,13 +76,27 @@ def _attached(mark: tuple[int, int, int, int], letter: tuple[int, int, int, int]
 
 
 def figure_bbox(img: np.ndarray) -> tuple[int, int, int, int] | None:
-    """(x0, y0, x1, y1) of pencil strokes: pixels < paper median - 40 after a 3x3 opening."""
-    strokes = (img < np.median(img) - FIGURE_DELTA).astype(np.uint8)
+    """(x0, y0, x1, y1) of pencil strokes: pixels darker than the local paper by > 40, after a 3x3 opening.
+
+    Local paper = grey closing with a BG_KERNEL ellipse, which removes strokes but keeps the
+    photo's vignette and shading (Ruling, plan 1 Task 9: a global paper median let the vignette
+    count as strokes and pushed small figures to close_up).
+    """
+    paper = cv2.morphologyEx(img, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (BG_KERNEL, BG_KERNEL)))
+    strokes = (img.astype(np.int16) < paper.astype(np.int16) - FIGURE_DELTA).astype(np.uint8)
     strokes = cv2.morphologyEx(strokes, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    ys, xs = np.nonzero(strokes)
-    if xs.size == 0:
+    # Drop dust specks and the photographed paper edge (a component hugging one border).
+    h, w = img.shape[:2]
+    n, _, stats, _ = cv2.connectedComponentsWithStats(strokes, connectivity=8)
+    boxes = []
+    for x, y, bw, bh, area in stats[1:]:
+        hugs_border = y + bh <= EDGE_BAND or y >= h - EDGE_BAND or x + bw <= EDGE_BAND or x >= w - EDGE_BAND
+        if area >= MIN_STROKE_AREA and not hugs_border:
+            boxes.append((x, y, x + bw, y + bh))
+    if not boxes:
         return None
-    return int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    b = np.array(boxes)
+    return int(b[:, 0].min()), int(b[:, 1].min()), int(b[:, 2].max()), int(b[:, 3].max())
 
 
 def remove_typed_text(img: np.ndarray) -> tuple[np.ndarray, float]:

@@ -61,3 +61,32 @@ def test_remove_returns_overlap_fraction():
 
 def test_figure_bbox_none_on_blank_paper():
     assert figure_bbox(np.full((200, 200), PAPER, np.uint8)) is None
+
+
+def test_figure_bbox_ignores_paper_vignette():
+    """Photographed paper darkens toward the edges; only pencil strokes count."""
+    yy, xx = np.mgrid[0:1080, 0:1080]
+    r = np.hypot(xx - 540, yy - 540) / 540
+    img = np.clip(235 - 90 * np.clip(r - 0.6, 0, None) - 0.06 * yy, 0, 255).astype(np.uint8)
+    cv2.circle(img, (540, 700), 80, 120, 3)
+    x0, y0, x1, y1 = figure_bbox(img)
+    assert abs(x0 - 460) <= 6 and abs(x1 - 620) <= 6
+    assert abs(y0 - 620) <= 6 and abs(y1 - 780) <= 6
+
+
+def test_figure_bbox_ignores_paper_edge_and_specks():
+    img = np.full((1080, 1080), 235, np.uint8)
+    cv2.circle(img, (540, 700), 80, 120, 3)
+    cv2.line(img, (0, 3), (1079, 5), 90, 3)          # photographed paper edge
+    for x, y in [(30, 300), (1050, 200), (900, 1000)]:
+        cv2.circle(img, (x, y), 2, 100, -1)           # dust specks
+    x0, y0, x1, y1 = figure_bbox(img)
+    assert abs(x0 - 460) <= 6 and abs(x1 - 620) <= 6
+    assert abs(y0 - 620) <= 6 and abs(y1 - 780) <= 6
+
+
+def test_figure_bbox_keeps_figure_cut_by_frame():
+    img = np.full((1080, 1080), 235, np.uint8)
+    cv2.circle(img, (540, 1000), 300, 120, 4)  # big head running off the bottom
+    x0, y0, x1, y1 = figure_bbox(img)
+    assert y1 == 1080 and abs(y0 - 700) <= 6
