@@ -9,6 +9,7 @@ fields: merge review-field files ({id: {caption, expression, shot}}) into the ma
 CLI:
   uv run python -m pipeline.pose.annotate preview <drawing_id> [--corrections F] [--region x0 y0 x1 y1] [--out P]
   uv run python -m pipeline.pose.annotate fields <file> [<file> ...]
+  uv run python -m pipeline.pose.annotate propagate <src_id> <dst_id> --corrections F
 """
 from __future__ import annotations
 
@@ -127,6 +128,63 @@ def preview(drawing_id: str, manifest: Path, skels_dir: Path, corrections: Path 
     return out
 
 
+ECC_SIZE = 540
+
+
+def _line_art(img: np.ndarray) -> np.ndarray:
+    small = cv2.resize(img, (ECC_SIZE, ECC_SIZE), interpolation=cv2.INTER_AREA).astype(np.float32)
+    return cv2.GaussianBlur(255.0 - small, (0, 0), 3)
+
+
+def estimate_affine(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+    """2x3 affine mapping src source-pixel coords to dst (ECC on blurred inverted line art)."""
+    f = ECC_SIZE / src.shape[1]
+    warp = np.eye(2, 3, dtype=np.float32)
+    try:
+        _, warp = cv2.findTransformECC(_line_art(src), _line_art(dst), warp, cv2.MOTION_AFFINE,
+                                       (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-5), None, 5)
+    except cv2.error:
+        print("warning: ECC did not converge; using identity")
+        warp = np.eye(2, 3, dtype=np.float32)
+    warp = warp.astype(float)
+    warp[:, 2] /= f
+    return warp
+
+
+def propagate(src_id: str, dst_id: str, manifest: Path, skels_dir: Path, corrections: Path) -> dict:
+    """Draft dst's correction entry by warping src's reviewed skeleton onto dst's drawing."""
+    rows = {r.id: r for r in read_manifest(manifest)}
+    src_img = cv2.imread(rows[src_id].image_path, cv2.IMREAD_GRAYSCALE)
+    dst_img = cv2.imread(rows[dst_id].image_path, cv2.IMREAD_GRAYSCALE)
+    s = Skeleton.from_json(skeleton_path(skels_dir, src_id).read_text())
+    if Path(corrections).exists():
+        c = json.loads(Path(corrections).read_text(encoding="utf-8")).get(src_id)
+        if c:
+            s = _apply_one(s, c)
+    warp = estimate_affine(src_img, dst_img)
+
+    def move(x: float, y: float) -> list[float]:
+        u, v = warp @ np.array([x, y, 1.0])
+        return [round(float(u), 1), round(float(v), 1)]
+
+    entry: dict = {"set": {}, "hide": [], "status": "corrected"}
+    for name, (x, y, c) in zip(BODY20_NAMES, s.body):
+        if c >= 0.5:
+            entry["set"][name] = move(x, y)
+        else:
+            entry["hide"].append(name)
+    for name, (x, y, c) in s.extended.items():
+        if c > 0:
+            entry["set"][name] = move(x, y)
+        else:
+            entry["hide"].append(name)
+    path = Path(corrections)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    data[dst_id] = entry
+    path.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    return entry
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="python -m pipeline.pose.annotate")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -136,12 +194,20 @@ def main() -> None:
     p.add_argument("--region", type=int, nargs=4)
     p.add_argument("--size", type=int, default=800)
     p.add_argument("--out", type=Path)
+    g = sub.add_parser("propagate", help="draft DST's entry from SRC's skeleton warped by line-art alignment")
+    g.add_argument("src_id")
+    g.add_argument("dst_id")
+    g.add_argument("--corrections", type=Path, required=True)
     f = sub.add_parser("fields")
     f.add_argument("files", type=Path, nargs="+")
-    for q in (p, f):
+    for q in (p, f, g):
         q.add_argument("--manifest", type=Path, default=Path("data/manifest.jsonl"))
         q.add_argument("--skeletons", type=Path, default=Path("data/skeletons"))
     args = ap.parse_args()
+    if args.command == "propagate":
+        propagate(args.src_id, args.dst_id, args.manifest, args.skeletons, args.corrections)
+        print(f"drafted {args.dst_id} from {args.src_id} into {args.corrections}")
+        return
     if args.command == "fields":
         print(f"updated {apply_review_fields(args.manifest, args.files)} rows")
         return

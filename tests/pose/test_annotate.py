@@ -53,3 +53,33 @@ def test_preview_applies_corrections_in_memory(tmp_path):
     # neck at (540,540) -> region-relative (140,240) * 2 = (280,480): something drawn there
     patch = pic[470:491, 270:291].astype(int)
     assert (np.abs(patch - patch.mean(axis=2, keepdims=True)).max()) > 30  # coloured pixels
+
+
+def test_propagate_warps_neighbour_points(tmp_path):
+    from pipeline.pose.annotate import propagate
+    rng = np.random.default_rng(0)
+    a = np.full((1080, 1080), 235, np.uint8)
+    for _ in range(30):
+        p1 = tuple(int(v) for v in rng.integers(250, 850, 2))
+        p2 = tuple(int(v) for v in rng.integers(250, 850, 2))
+        cv2.line(a, p1, p2, 120, 4)
+    b = cv2.warpAffine(a, np.float32([[1, 0, 30], [0, 1, 10]]), (1080, 1080), borderValue=235)
+    pa, pb = tmp_path / "a.png", tmp_path / "b.png"
+    cv2.imwrite(str(pa), a)
+    cv2.imwrite(str(pb), b)
+    m = tmp_path / "manifest.jsonl"
+    write_manifest([row(0, str(pa)), row(1, str(pb))], m)
+    body = np.zeros((20, 3))
+    body[1] = (500, 500, 1.0)
+    src = Skeleton("v/0000", 1080, 1080, body, {"tail_tip": (600.0, 700.0, 1.0), "tail_mid": (0.0, 0.0, 0.0)}, "corrected")
+    p = skeleton_path(tmp_path / "sk", "v/0000")
+    p.parent.mkdir(parents=True)
+    p.write_text(src.to_json())
+    corr = tmp_path / "c.json"
+    corr.write_text("{}")
+
+    propagate("v/0000", "v/0001", m, tmp_path / "sk", corr)
+    entry = json.loads(corr.read_text())["v/0001"]
+    assert np.allclose(entry["set"]["neck"], (530, 510), atol=3)
+    assert np.allclose(entry["set"]["tail_tip"], (630, 710), atol=3)
+    assert "nose" in entry["hide"] and "tail_mid" in entry["hide"]
