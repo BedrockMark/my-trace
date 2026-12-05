@@ -2,6 +2,55 @@
 
 The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSynth-Studio's upstream Animate example documents a larger multi-GPU configuration. This probe uses 384×384 video, 9 frames at 16 fps, rank 8, BF16 weights, CPU model offload and gradient checkpointing. The separate training reference enters `input_image`; pose and face clips come from the target drawings. [Upstream Animate LoRA example](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/examples/wanvideo/model_training/lora/Wan2.2-Animate-14B.sh)
 
+## Pending
+
+### 1. Upload the dataset in WinSCP
+
+On the server, enter the root of the fresh Git checkout and create the upload destination.
+
+```bash
+cd my-trace
+mkdir -p outputs/plan3 .temp
+```
+
+In WinSCP, open `E:\school\playground\my_trace\outputs\plan3` in the **local** pane and `my-trace/outputs/plan3` inside the server checkout in the **remote** pane. Drag the whole **`dataset`** folder from left to right. The remote `dataset/` folder should directly contain `bundle.json`, `probe.csv`, `train.csv`, `holdout.csv`, and the `train/` and `holdout/` subfolders. This is the only upload needed for the probe.
+
+### 2. Set your email and install the trainer
+
+Run on the server from the same checkout. Replace `you@example.com` with the email address that should receive the Slurm completion and failure messages. Use a cluster Python 3.11 or newer for the virtual environment.
+
+```bash
+printf 'EMAIL=%s\n' 'you@example.com' > .env
+module load CUDA
+python3 -m venv .temp/diffsynth-venv
+source .temp/diffsynth-venv/bin/activate
+git clone https://github.com/modelscope/DiffSynth-Studio.git .temp/DiffSynth-Studio
+git -C .temp/DiffSynth-Studio checkout --detach 32ef37e4fc38400f9fe14b1affd335dad9cdf50d
+python -m pip install -e .temp/DiffSynth-Studio pandas
+python -c 'import torch; assert torch.version.cuda, "Install a CUDA-enabled PyTorch build"; print("PyTorch CUDA build", torch.version.cuda)'
+```
+
+If the last command reports a CPU-only build, use the Linux pip command for the CUDA version available on your cluster, then repeat the check. This check reads the installed build's CUDA version without opening a GPU on the login node. [PyTorch installation selector](https://pytorch.org/get-started/locally/)
+
+### 3. Submit and collect the result
+
+Run the following from the server checkout root. The first command checks the uploaded probe files. Review the dry-run command before running the last line. The batch job runs `module load CUDA` before starting Python on the GPU node.
+
+```bash
+source .temp/diffsynth-venv/bin/activate
+python -c 'from pathlib import Path; from train.animate_probe import read_probe; print("Probe dataset (size, frames)", read_probe(Path("outputs/plan3/dataset")))'
+python -m pipeline.slurm.submit --out outputs/plan3/probe --dry-run
+python -m pipeline.slurm.submit --out outputs/plan3/probe
+```
+
+Slurm prints the job ID. Check the queue with `squeue -u "$USER"` or wait for the email. When the job ends, use WinSCP to download `outputs/plan3/probe/` and the matching `outputs/plan3/slurm-logs/trace-animate-probe-<job-id>.log` from the server. A successful run writes `probe-result.json`, `loss.csv` and `step-2.safetensors` in `probe/`. Send back the log if the job fails before it creates the output folder. Bring the result and log into this chat so we can choose the first training configuration.
+
+### Cluster notes
+
+The job requests one `gpu:l40s:1`, 96 GB system RAM and at most three hours. Model files download from ModelScope to `.temp/diffsynth-models/`. If compute nodes lack ModelScope access, pre-stage the Animate `diffusion_pytorch_model*.safetensors` shards under `Wan-AI/Wan2.2-Animate-14B/` and the tokenizer under `Wan-AI/Wan2.1-T2V-1.3B/google/umt5-xxl/`. DiffSynth redirects the shared VAE, T5 and CLIP files to `DiffSynth-Studio/Wan-Series-Converted-Safetensors/` using the stems in `animate_probe.py` with a `.safetensors` extension. Run submission with `DIFFSYNTH_SKIP_DOWNLOAD=True` to use pre-staged files. [DiffSynth Wan model loader](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/diffsynth/pipelines/wan_video.py)
+
+Use a new `--out` directory for retries. The probe measures GPU capacity, peak CUDA reserved memory and elapsed time. Use the measured headroom and step timing to choose the first training run's clip size and checkpoint interval. If the memory check fails, the next candidate in the design is pose-guided Wan2.1 VACE.
+
 ## Prepare the inputs locally
 
 Run from the repository root with the project's local Python environment. Regenerate the expression crops with `python -m pipeline.prep.faces` if `data/faces/` is missing. Each export takes a new output directory.
@@ -14,21 +63,6 @@ python -m pipeline.pose.shot --shot-script train/gate_side_view.py --expression 
 ```
 
 `bundle.json` identifies each clip's sequence, matched frame IDs, reference ID and files. `train.csv` includes only reviewed, unique cat-ear drawings. Clips preserve the source drawing holds at 16 fps. The exporter breaks the clip at a cut, a missing face crop or an excluded drawing. `probe.csv` selects two of the training clips. `holdout.csv` contains clips from the full-body sequence `43969809945/s001` and the close-up sequence `40931624627/s057`. The rig shots use the full-body reference `40931624627/0017`.
-
-## Submit the compatibility probe
-
-Sync the checkout and `outputs/plan3/dataset/` to the cluster. Copy `.env.example` to `.env` there if needed and set `EMAIL`. Use a cluster Python environment with CUDA-enabled PyTorch. The batch job runs `module load CUDA` before starting Python. Install the pinned DiffSynth checkout and submit from the repository root.
-
-```bash
-git clone https://github.com/modelscope/DiffSynth-Studio.git .temp/DiffSynth-Studio
-git -C .temp/DiffSynth-Studio checkout --detach 32ef37e4fc38400f9fe14b1affd335dad9cdf50d
-python -m pip install -e .temp/DiffSynth-Studio pandas
-python -m pipeline.slurm.submit --out outputs/plan3/probe
-```
-
-The job requests one `gpu:l40s:1`, 96 GB system RAM and at most three hours. The submit command passes `.env`'s email to Slurm for end and failure notifications. Add `--dry-run` to inspect the submission without queuing it. Model files download from ModelScope to `.temp/diffsynth-models/`. If compute nodes lack ModelScope access, pre-stage the Animate `diffusion_pytorch_model*.safetensors` shards under `Wan-AI/Wan2.2-Animate-14B/` and the tokenizer under `Wan-AI/Wan2.1-T2V-1.3B/google/umt5-xxl/`. DiffSynth redirects the shared VAE, T5 and CLIP files to `DiffSynth-Studio/Wan-Series-Converted-Safetensors/` using the stems in `animate_probe.py` with a `.safetensors` extension. Run submission with `DIFFSYNTH_SKIP_DOWNLOAD=True` to use pre-staged files. [DiffSynth Wan model loader](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/diffsynth/pipelines/wan_video.py)
-
-Sync back the Slurm log from `outputs/plan3/slurm-logs/` and the probe output directory. A successful run writes `probe-result.json`, `loss.csv` and `step-2.safetensors`. The result records GPU capacity, peak CUDA reserved memory and elapsed time. Use a new `--out` directory for retries. Use the measured headroom and step timing to choose the first training run's clip size and checkpoint interval. If the memory check fails, the next candidate in the design is pose-guided Wan2.1 VACE.
 
 ## Review the first trained adapter
 
