@@ -3,7 +3,8 @@
 Correction file (data/skeletons/corrections/<video_id>.json):
   {"<drawing_id>": {"set": {"<name>": [x, y]}, "hide": ["<name>"],
                     "extended": {"tail_tip": [x, y]}, "status": "corrected|verified"}}
-Names come from BODY20_NAMES / EXTENDED_NAMES; `set` gives conf 1.0, `hide` conf 0.0.
+Names come from BODY20_NAMES / EXTENDED_NAMES; `set` gives conf 1.0, `hide` conf 0.0
+(a hidden extended point is kept as (0, 0, 0): reviewed, not visible).
 CLI: uv run python -m pipeline.pose.review sheets|apply
 """
 from __future__ import annotations
@@ -47,7 +48,7 @@ def _apply_one(s: Skeleton, c: dict) -> Skeleton:
         if name in BODY20_NAMES:
             body[BODY20_NAMES.index(name), 2] = 0.0
         elif name in EXTENDED_NAMES:
-            ext.pop(name, None)
+            ext[name] = (0.0, 0.0, 0.0)  # reviewed: not visible
         else:
             raise ValueError(f"{s.drawing_id}: unknown joint name {name!r}")
     status = c.get("status", s.status)
@@ -90,7 +91,9 @@ def _cell(row: ManifestRow, s: Skeleton | None) -> np.ndarray:
             if c >= 0.5:
                 cv2.putText(img, str(i), (int(x * sx) + 3, int(y * sy) - 3),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.33, (0, 0, 160), 1, cv2.LINE_AA)
-        for name, (x, y, _) in s.extended.items():
+        for name, (x, y, c) in s.extended.items():
+            if c <= 0:
+                continue
             p = (int(x * sx), int(y * sy))
             cv2.drawMarker(img, p, (200, 0, 200), cv2.MARKER_CROSS, 10, 1)
             cv2.putText(img, name, (p[0] + 4, p[1] + 10), cv2.FONT_HERSHEY_SIMPLEX, 0.3, (200, 0, 200), 1)

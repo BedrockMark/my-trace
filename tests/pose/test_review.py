@@ -80,3 +80,11 @@ def test_make_sheet_paginates(tmp_path):
     pages = make_sheet([row(i, str(img)) for i in range(25)], skels, tmp_path / "review", per_page=12)
     assert [p.name for p in pages] == ["v_00.png", "v_01.png", "v_02.png"]
     assert all(p.exists() for p in pages)
+
+
+def test_hide_extended_marks_reviewed_not_visible(tmp_path):
+    skels = tmp_path / "sk"
+    save_skel(skels)
+    corr = write_corr(tmp_path, {"v/0000": {"hide": ["tail_tip"], "status": "verified"}})
+    apply_corrections(skels, corr)
+    assert load(skels).extended["tail_tip"] == (0.0, 0.0, 0.0)
