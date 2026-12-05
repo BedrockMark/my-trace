@@ -1,31 +1,33 @@
-# Source video registry. status: train | reserve; character: cat_ear | bob | multi
+# Source video registry. end_card_start_s: first end/title card (hand-drawn 'thank you' cards and the black follow card);
+# typed 'Thank you' overlays on animated drawings are not end cards (text removal handles them).
+# status: train | reserve; character: cat_ear | bob | multi
 - id: "43969809945"
   file: reference/43969809945.mp4
   character: cat_ear
   status: train
-  end_card_start_s: null
+  end_card_start_s: 18.5
 - id: "40931624627"
   file: reference/40931624627.mp4
   character: cat_ear
   status: train
-  end_card_start_s: null
+  end_card_start_s: 17.1
 - id: "41849848936"
   file: reference/41849848936.mp4
   character: bob
   status: reserve
-  end_card_start_s: null
+  end_card_start_s: 31.7
 - id: "42390718191"
   file: reference/42390718191.mp4
   character: bob
   status: reserve
-  end_card_start_s: null
+  end_card_start_s: 18.0
 - id: "40200309271"
   file: reference/40200309271.mp4
   character: bob
   status: reserve
-  end_card_start_s: null
+  end_card_start_s: 62.0
 - id: "40473593689"
   file: reference/40473593689.mp4
   character: multi
   status: reserve
-  end_card_start_s: null
+  end_card_start_s: 18.9
