@@ -17,7 +17,7 @@ python -m pipeline.pose.shot --shot-script train/gate_side_view.py --expression 
 
 ## Submit the compatibility probe
 
-Sync the checkout and `outputs/plan3/dataset/` to the cluster. Copy `.env.example` to `.env` there if needed and set `EMAIL`. Use a cluster Python environment with CUDA-enabled PyTorch. Install the pinned DiffSynth checkout and submit from the repository root.
+Sync the checkout and `outputs/plan3/dataset/` to the cluster. Copy `.env.example` to `.env` there if needed and set `EMAIL`. Use a cluster Python environment with CUDA-enabled PyTorch. The batch job runs `module load CUDA` before starting Python. Install the pinned DiffSynth checkout and submit from the repository root.
 
 ```bash
 git clone https://github.com/modelscope/DiffSynth-Studio.git .temp/DiffSynth-Studio

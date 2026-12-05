@@ -10,6 +10,7 @@ Cat-ear girl pencil-animation pipeline. Design: `docs/superpowers/specs/2026-12-
 
 ## GPU / Slurm
 - Training and generation run on a Slurm cluster (L40S 48 GB). User syncs the repo and runs `sbatch`; never set `--account`.
+- Run `module load CUDA` before any GPU use, including inside each GPU job script.
 - Every job: wall time ≤ ~3 h (split long work into chained/array jobs with checkpoint resume), and `--mail-type=END,FAIL --mail-user=$EMAIL` with `EMAIL` from `.env`.
 - Budget: ≤ ~15 GPU-hours per finished video.
 

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -l
 #SBATCH --job-name=trace-animate-probe
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -14,6 +14,8 @@ if [[ $# != 4 ]]; then
     echo 'Submit with python -m pipeline.slurm.submit --out outputs/plan3/probe' >&2
     exit 2
 fi
+
+module load CUDA
 
 export PYTHONUNBUFFERED=1
 export DIFFSYNTH_MODEL_BASE_PATH="$PWD/.temp/diffsynth-models"
