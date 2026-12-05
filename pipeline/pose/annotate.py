@@ -64,16 +64,11 @@ def _grid_step(span: int) -> int:
     return 250
 
 
-def preview(drawing_id: str, manifest: Path, skels_dir: Path, corrections: Path | None,
-            out: Path, region: tuple[int, int, int, int] | None = None, size: int = 800) -> Path:
-    row = {r.id: r for r in read_manifest(manifest)}[drawing_id]
-    img = cv2.imread(row.image_path, cv2.IMREAD_GRAYSCALE)
-    h, w = img.shape
-    s = Skeleton.from_json(skeleton_path(skels_dir, drawing_id).read_text())
-    if corrections is not None and Path(corrections).exists():
-        c = json.loads(Path(corrections).read_text(encoding="utf-8")).get(drawing_id)
-        if c:
-            s = _apply_one(s, c)
+def render_annotated(img: np.ndarray, s: Skeleton, region: tuple[int, int, int, int] | None = None,
+                     size: int = 800, title: str | None = None) -> np.ndarray:
+    """Drawing (grey) cropped to a source-pixel region, with coordinate grid, Wan pose overlay,
+    body joint names and extended-point crosses; BGR uint8."""
+    h, w = img.shape[:2]
     x0, y0, x1, y1 = region or (0, 0, w, h)
 
     def crop(a: np.ndarray, fill: int) -> np.ndarray:
@@ -111,8 +106,21 @@ def preview(drawing_id: str, manifest: Path, skels_dir: Path, corrections: Path 
             p = to_px(x, y)
             cv2.drawMarker(base, p, (200, 0, 200), cv2.MARKER_CROSS, 14, 2)
             cv2.putText(base, name, (p[0] + 5, p[1] + 12), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (200, 0, 200), 1)
-    cv2.putText(base, f"{drawing_id} [{s.status}] region {x0},{y0}-{x1},{y1}", (4, dsize[1] - 6),
+    cv2.putText(base, title or f"{s.drawing_id} [{s.status}] region {x0},{y0}-{x1},{y1}", (4, dsize[1] - 6),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 1)
+    return base
+
+
+def preview(drawing_id: str, manifest: Path, skels_dir: Path, corrections: Path | None,
+            out: Path, region: tuple[int, int, int, int] | None = None, size: int = 800) -> Path:
+    row = {r.id: r for r in read_manifest(manifest)}[drawing_id]
+    img = cv2.imread(row.image_path, cv2.IMREAD_GRAYSCALE)
+    s = Skeleton.from_json(skeleton_path(skels_dir, drawing_id).read_text())
+    if corrections is not None and Path(corrections).exists():
+        c = json.loads(Path(corrections).read_text(encoding="utf-8")).get(drawing_id)
+        if c:
+            s = _apply_one(s, c)
+    base = render_annotated(img, s, region, size)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out), base)
