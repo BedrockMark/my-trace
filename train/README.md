@@ -2,23 +2,38 @@
 
 The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSynth-Studio's upstream Animate example documents a larger multi-GPU configuration. This probe uses 384×384 video, 9 frames at 16 fps, rank 8, BF16 weights, CPU model offload and gradient checkpointing. The separate training reference enters `input_image`; pose and face clips come from the target drawings. [Upstream Animate LoRA example](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/examples/wanvideo/model_training/lora/Wan2.2-Animate-14B.sh)
 
-## Status
-
-Cluster setup is complete and `train-v1` has finished on one L40S: 120 optimizer steps in 15 minutes, peak CUDA reserved memory 15.6 GB of 47.7 GB, and LoRA checkpoints every 24 steps. Mean loss per 24 steps fell from 0.137 to 0.074. Four steps logged exactly 0.0; the pinned DiffSynth loss weight is zero at the noisiest timestep, which bf16 rounding selects about 1% of the time.
-
-Comparison job 2829692 rendered the held-out close-up and the rig wave at 384² with 20 sampling steps. The wave at step 120 follows the pose in the trained pencil style. The close-up failed for both models because the pose sat at the bottom edge of the frame; the renderer now reframes it.
-
 ## Pending
 
-### 1. Render the revised comparison
+### Done
 
-From the cluster checkout root, after pulling the latest code, run `bash train/submit_compare.sh` and retrieve `outputs/plan3/compare-<job-id>/` and its log as described in [Compare base Wan and step 120](#compare-base-wan-and-step-120). Check that the reframed close-up keeps the face and paws in frame and that step 120 is closer to the held-out drawing than base Wan.
+- Cluster setup -> venv, pinned DiffSynth, staged models, dataset upload, `.env` email
+- `train-v1` -> 120 steps / 15 min on one L40S; peak 15.6 / 47.7 GB; LoRA every 24 steps
+- Loss (mean per 24 steps): 0.137 -> 0.074
+- 4 steps logged 0.0 <- pinned DiffSynth weight = 0 at noisiest timestep (bf16 rounding, ~1%); harmless
+- Compare job 2829692 (384², 20 sampling steps):
+  - wave @ step 120 -> follows pose, pencil style ✓
+  - close-up -> failed for both models <- pose at bottom edge of frame
+- Renderer fix (commit `4203796`): close-up reframed; 9 -> 33 frames (forward/back ×2); 384² -> 512²; 20 -> 32 steps
+- Rendering device fix (commit `b733bcd`): motion-encoder weights -> GPU
 
-### 2. Build the sample-sufficiency review
+### Next: render the new comparison batch
 
-Generate samples from the three held-out clips and the three rig shots. In each contact sheet, show the generated drawing and input pose beside the matched held-out drawing or, for rig shots, the canonical reference. For every generated drawing, record whether the expected ears, tail, hair length and face are consistent and whether the pose matches. Mark regions outside the framing as unobservable, and include the numerator and denominator for the 80% identity threshold. Include a pencil-style verdict based on the side-by-side frames. The user decides sample sufficiency from those sheets and verdicts before any reserve data is added.
+1. Server checkout root -> `git pull`
+2. `bash train/submit_compare.sh` -> prints job ID
+   - PyAV check fails -> `.temp/diffsynth-venv/bin/python -m pip install --upgrade av` -> retry
+3. Wait -> email or `squeue -u "$USER"`
+4. WinSCP download -> `outputs/plan3/compare-<job-id>/` (`close-up.mp4`, `wave.mp4`) + `outputs/plan3/compare-<job-id>.log`
+5. Bring both mp4s into chat; if job failed -> bring the log
+6. Check: close-up keeps face + paws in frame; step 120 closer to held-out drawing than base Wan
 
-This needs code that is not written yet: the comparison renders only the close-up and the wave. It must also render the two `43969809945/s001` held-out clips and the jump and side-view rig shots, then build the contact sheets.
+### After that: sample-sufficiency review
+
+- Code not written yet -> comparison covers only close-up + wave
+- To add: held-out `43969809945/s001` (2 clips) + rig jump + rig side-view -> 6 shots total
+- Per shot -> contact sheet: input pose | generated | held-out drawing or canonical reference
+- Per generated drawing -> ears, tail, hair length, face consistent? pose matches? out of frame -> unobservable
+- Identity score = consistent / observable, threshold 80%; plus pencil-style verdict
+- You approve sufficiency -> only then add reserve data
 
 ## Compare base Wan and step 120
 
