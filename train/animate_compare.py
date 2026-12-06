@@ -63,18 +63,23 @@ def read_shots():
     return shots
 
 
-def comparison_frames(pose, reference, base, adapter, reference_label):
-    if len({len(pose), len(reference), len(base), len(adapter)}) != 1:
+def panel_frames(columns, labels):
+    """Yield frames that place each column's image side by side under a label row."""
+    if len(columns) != len(labels) or len({len(column) for column in columns}) != 1:
         raise ValueError("Comparison frame counts differ")
-    labels = ["Input pose", reference_label, "Base Wan", "Step 120"]
-    for frames in zip(pose, reference, base, adapter):
-        size = frames[2].width
-        canvas = Image.new("RGB", (4 * size, size + 32))
+    for frames in zip(*columns):
+        size = frames[-1].width
+        canvas = Image.new("RGB", (len(frames) * size, size + 32))
         draw = ImageDraw.Draw(canvas)
         for i, (image, label) in enumerate(zip(frames, labels)):
             canvas.paste(image.resize((size, size), Image.Resampling.LANCZOS), (i * size, 32))
             draw.text((i * size + 12, 9), label, fill="white")
         yield canvas
+
+
+def comparison_frames(pose, reference, base, adapter, reference_label):
+    return panel_frames([pose, reference, base, adapter],
+                        ["Input pose", reference_label, "Base Wan", "Step 120"])
 
 
 def save_video(path, frames):
@@ -93,15 +98,12 @@ def save_video(path, frames):
     partial.replace(path)
 
 
-def run(out, seed):
-    shots = read_shots()
-    check_model_files(MODELS_DIR)
-    if not CHECKPOINT.is_file():
-        raise FileNotFoundError(CHECKPOINT)
-
+def load_pipeline():
+    """Load base Wan2.2-Animate with CPU offload and LoRA hot loading on one GPU."""
     import torch
     from diffsynth.pipelines.wan_video import ModelConfig, WanVideoPipeline
 
+    check_model_files(MODELS_DIR)
     dtype = torch.bfloat16
     memory = dict(offload_device="cpu", offload_dtype=dtype, onload_device="cuda",
                   onload_dtype=dtype, preparing_device="cuda", preparing_dtype=dtype,
@@ -112,7 +114,6 @@ def run(out, seed):
     configs.extend(ModelConfig(path=str(MODELS_DIR / converted / f), **memory)
                    for f in MODEL_FILES[converted])
     tokenizer = MODELS_DIR / "Wan-AI/Wan2.1-T2V-1.3B/google/umt5-xxl"
-    out.mkdir(parents=True, exist_ok=False)
     pipe = WanVideoPipeline.from_pretrained(torch_dtype=dtype, device="cuda", model_configs=configs,
                                             tokenizer_config=ModelConfig(path=str(tokenizer)))
     # The pinned DiffSynth offload map omits the standalone EqualConv2d
@@ -120,6 +121,26 @@ def run(out, seed):
     motion = pipe.animate_adapter.motion_encoder
     motion.enc.net_app.convs[-1].to(pipe.device)
     motion.dec.direction.to(pipe.device)
+    return pipe
+
+
+def generate(pipe, inputs, count, seed):
+    """Render `count` frames; Animate reserves one latent (four video frames) for the reference."""
+    frames = pipe(**inputs, seed=seed, height=RENDER_SIZE, width=RENDER_SIZE,
+                  num_frames=count + 4, num_inference_steps=32, cfg_scale=1, tiled=True)
+    if len(frames) != count:
+        raise ValueError(f"Expected {count} generated frames, got {len(frames)}")
+    return frames
+
+
+def run(out, seed):
+    shots = read_shots()
+    check_model_files(MODELS_DIR)
+    if not CHECKPOINT.is_file():
+        raise FileNotFoundError(CHECKPOINT)
+
+    out.mkdir(parents=True, exist_ok=False)
+    pipe = load_pipeline()
     base = {}
     for variant in ("base", "step-120"):
         if variant == "step-120":
@@ -128,11 +149,7 @@ def run(out, seed):
                 raise RuntimeError("No step-120 LoRA weights attached to the DiT")
         for name, (inputs, target) in shots.items():
             print(f"Rendering {variant} / {name}, seed {seed}", flush=True)
-            # Animate reserves one latent (four video frames) for the reference.
-            frames = pipe(**inputs, seed=seed, height=RENDER_SIZE, width=RENDER_SIZE,
-                          num_frames=len(target) + 4, num_inference_steps=32, cfg_scale=1, tiled=True)
-            if len(frames) != len(target):
-                raise ValueError(f"{name}: expected {len(target)} generated frames, got {len(frames)}")
+            frames = generate(pipe, inputs, len(target), seed)
             if variant == "base":
                 base[name] = frames
             else:

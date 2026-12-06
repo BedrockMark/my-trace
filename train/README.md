@@ -16,28 +16,54 @@ The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSy
 - Renderer fix (commit `4203796`): close-up reframed; 9 -> 33 frames (forward/back ×2); 384² -> 512²; 20 -> 32 steps
 - Rendering device fix (commit `b733bcd`): motion-encoder weights -> GPU
 
-### Next: render the new comparison batch
+- Compare job 2839362 (512², 32 steps, 33 frames):
+  - Base Wan -> ink/colour artifacts, junk backgrounds ✗
+  - wave @ step 120 -> pencil ✓, clean background ✓, ears/hair/face ✓; tail ✗; hoodie -> dress + tie ✗
+  - close-up @ step 120 -> pencil ✓; composition follows the kneeling reference, not the held-out framing ✗; frame 0 washed out
+  - close-up pose -> small upper-body skeleton at the bottom -> weak conditioning (not a training-depth issue)
+- Six-shot gate renderer -> `train/gate.py` (render / sheets / summary), `train/gate.sbatch`, `train/submit_render.sh`
+
+### Deeper training?
+
+- Not decided yet <- 2 shots, 1 checkpoint
+- LoRA effect strong (style + ears/hair/face) -> training works
+- Gaps = tail + hoodie -> identity details
+- Loss after step 48 ≈ flat (0.083 -> 0.086 -> 0.074) -> slow gains on 12 clips
+- Gate renders step-72 + step-120 -> trend decides:
+  - step-120 clearly better than step-72 on tail/hoodie -> train longer (resume from step-120; resume not built yet)
+  - no gain -> data volume is the limit -> spec §7 routes (bob-hair motion samples / reserve videos / image LoRA)
+
+### Next: render the six-shot gate
 
 1. Server checkout root -> `git pull`
-2. `bash train/submit_compare.sh` -> prints job ID
+2. `bash train/submit_render.sh gate` -> prints job ID
+   - default -> run dir `outputs/plan3/gate-v1`, variants `base,step-72,step-120` = 18 renders (~2 min each -> ~1 GPU-h)
    - PyAV check fails -> `.temp/diffsynth-venv/bin/python -m pip install --upgrade av` -> retry
+   - job hits 3 h / fails mid-way -> rerun the same command -> finished renders skipped
 3. Wait -> email or `squeue -u "$USER"`
-4. WinSCP download -> `outputs/plan3/compare-<job-id>/` (`close-up.mp4`, `wave.mp4`) + `outputs/plan3/compare-<job-id>.log`
-5. Bring both mp4s into chat; if job failed -> bring the log
-6. Check: close-up keeps face + paws in frame; step 120 closer to held-out drawing than base Wan
+4. WinSCP download -> `outputs/plan3/gate-v1/` + `outputs/plan3/gate-<job-id>.log`
+5. Locally -> `uv run python -m train.gate sheets --run outputs/plan3/gate-v1`
+   -> `sheets/<shot>.png`, `videos/<shot>.mp4`, `verdicts.csv` template
+6. Claude fills `verdicts.csv` (y / n / u per ears, tail, hair, face, pencil, pose) -> `uv run python -m train.gate summary --run outputs/plan3/gate-v1` -> `summary.md`
+7. You approve sufficiency or pick a route -> only then add reserve data or train longer
 
-### After that: sample-sufficiency review
+### Gate shots
 
-- Code not written yet -> comparison covers only close-up + wave
-- To add: held-out `43969809945/s001` (2 clips) + rig jump + rig side-view -> 6 shots total
-- Per shot -> contact sheet: input pose | generated | held-out drawing or canonical reference
-- Per generated drawing -> ears, tail, hair length, face consistent? pose matches? out of frame -> unobservable
-- Identity score = consistent / observable, threshold 80%; plus pencil-style verdict
-- You approve sufficiency -> only then add reserve data
+| Shot | Source | Target column |
+| --- | --- | --- |
+| `close-up` | held-out `40931624627/s057/0126-0000`, reframed | held-out drawing |
+| `full-body-a` | held-out `43969809945/s001/0015-0000` | held-out drawing |
+| `full-body-b` | held-out `43969809945/s001/0015-0008` | held-out drawing |
+| `wave`, `jump`, `side-view` | rig shots in `outputs/plan3/rig/` | canonical reference `40931624627/0017` |
+
+- Held-out clips -> 9 drawings forward/back ×2 -> 33 frames; sheet rows = drawings 0, 2, 4, 6, 8 + frame 24 (drift check)
+- Rig shots -> 33 frames; sheet rows = frames 0, 6, 12, 18, 24, 32
+- Identity per drawing -> pass if no observable trait = n; all u -> excluded; threshold 80 %
+- Pose -> must hold on every judged drawing
 
 ## Compare base Wan and step 120
 
-For the paired close-up and wave, run `bash train/submit_compare.sh` from the cluster checkout root.
+For the paired close-up and wave, run `bash train/submit_render.sh compare` from the cluster checkout root.
 It checks PyAV and the H.264 encoder before requesting a GPU. If that check fails, run
 `.temp/diffsynth-venv/bin/python -m pip install --upgrade av` on the login node and retry.
 The submitter requests end and failure emails at the address in `.env`.
