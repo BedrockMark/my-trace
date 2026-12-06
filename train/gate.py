@@ -1,7 +1,8 @@
 """Six-shot sample-sufficiency gate: render on the GPU, then build sheets and summarize verdicts locally.
 
     render   base Wan and LoRA checkpoints on three held-out clips and three rig shots (GPU, resumable)
-    sheets   contact sheet and panel video per shot, plus a verdicts.csv template (CPU)
+    sheets   contact sheet and panel video per shot, a four-panel guide / base / mid / final video
+             per shot, and a verdicts.csv template (CPU)
     summary  identity, pencil-style and pose verdicts per variant from the filled verdicts.csv (CPU)
 """
 
@@ -43,6 +44,10 @@ class Shot:
     @property
     def target_label(self):
         return "Held-out drawing" if self.held_out else "Character reference"
+
+    @property
+    def guide_label(self):
+        return "Guide: held-out drawing" if self.held_out else "Guide: input pose"
 
     @property
     def sheet_frames(self):
@@ -157,6 +162,18 @@ def rendered_variants(run):
     return sorted(complete, key=lambda v: -1 if v == "base" else int(v[5:]))
 
 
+def comparison_variants(variants, mid=None):
+    """Pick base, a mid-training checkpoint and the final checkpoint from ordered variants."""
+    trained = [v for v in variants if v != "base"]
+    if "base" not in variants or len(trained) < 2:
+        raise ValueError(f"Need base and at least two checkpoints, got {', '.join(variants)}")
+    if mid is None:
+        mid = trained[(len(trained) - 1) // 2]
+    elif mid not in trained[:-1]:
+        raise ValueError(f"Mid variant must be a rendered checkpoint before {trained[-1]}: {mid}")
+    return "base", mid, trained[-1]
+
+
 def contact_sheet(columns, labels, rows):
     sheet = Image.new("RGB", (len(columns) * CELL, 24 + len(rows) * CELL), "black")
     draw = ImageDraw.Draw(sheet)
@@ -170,11 +187,12 @@ def contact_sheet(columns, labels, rows):
     return sheet
 
 
-def sheets(run):
+def sheets(run, mid=None):
     variants = rendered_variants(run)
+    picked = comparison_variants(variants, mid) if len(variants) >= 3 else None
     text = prompt()
-    (run / "sheets").mkdir(exist_ok=True)
-    (run / "videos").mkdir(exist_ok=True)
+    for folder in ("sheets", "videos", "compare"):
+        (run / folder).mkdir(exist_ok=True)
     rows = []
     for shot in SHOTS:
         inputs, target = load_shot(shot, text)
@@ -183,6 +201,12 @@ def sheets(run):
         labels = ["Input pose", shot.target_label, *("Base Wan" if v == "base" else v for v in variants)]
         contact_sheet(columns, labels, shot.sheet_frames).save(run / "sheets" / f"{shot.name}.png")
         save_video(run / "videos" / f"{shot.name}.mp4", panel_frames(columns, labels))
+        if picked:
+            guide = target if shot.held_out else inputs["animate_pose_video"]
+            renders = dict(zip(variants, generated))
+            save_video(run / "compare" / f"{shot.name}.mp4", panel_frames(
+                [guide, *(renders[v] for v in picked)],
+                [shot.guide_label, "Base Wan", f"Mid: {picked[1]}", f"Final: {picked[2]}"]))
         rows += [dict(shot=shot.name, frame=frame, variant=v) for v in variants if v != "base"
                  for frame in shot.sheet_frames]
     verdicts = run / "verdicts.csv"
@@ -194,6 +218,8 @@ def sheets(run):
             writer.writeheader()
             writer.writerows(rows)
     print(f"Wrote {len(SHOTS)} sheets and videos for {', '.join(variants)} to {run}")
+    if picked:
+        print(f"Wrote {len(SHOTS)} guide / {' / '.join(picked)} videos to {run / 'compare'}")
 
 
 def summarize(rows):
@@ -239,11 +265,12 @@ def main():
     parser.add_argument("--variants", default="base,step-72,step-120")
     parser.add_argument("--checkpoints", type=Path, default=CHECKPOINTS)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--mid", help="Mid-training checkpoint for the compare videos (default: middle one)")
     args = parser.parse_args()
     if args.command == "render":
         render(args.run, [v.strip() for v in args.variants.split(",") if v.strip()], args.checkpoints, args.seed)
     elif args.command == "sheets":
-        sheets(args.run)
+        sheets(args.run, args.mid)
     else:
         summary(args.run)
 

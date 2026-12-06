@@ -1,5 +1,7 @@
 import csv
 
+import av
+
 from PIL import Image
 import pytest
 
@@ -81,6 +83,9 @@ def test_sheets_order_variants_skip_incomplete_and_keep_verdicts(plan3):
     sheet = Image.open(run / "sheets/close-up.png")
     assert sheet.size == (5 * gate.CELL, 24 + 6 * gate.CELL)
     assert (run / "videos/wave.mp4").is_file()
+    with av.open(str(run / "compare/close-up.mp4")) as container:
+        stream = container.streams.video[0]
+        assert (stream.width, stream.height) == (4 * 512, 512 + 32) and stream.frames in (0, 33)
     with (run / "verdicts.csv").open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 6 * 6 * 2 and {row["variant"] for row in rows} == {"step-72", "step-120"}
@@ -88,6 +93,16 @@ def test_sheets_order_variants_skip_incomplete_and_keep_verdicts(plan3):
     (run / "verdicts.csv").write_text("kept", encoding="utf-8")
     gate.sheets(run)
     assert (run / "verdicts.csv").read_text(encoding="utf-8") == "kept"
+
+
+def test_comparison_variants_pick_base_mid_and_final():
+    assert gate.comparison_variants(["base", "step-300", "step-500"]) == ("base", "step-300", "step-500")
+    assert gate.comparison_variants(["base", "step-100", "step-200", "step-300", "step-400", "step-500"])         == ("base", "step-300", "step-500")
+    assert gate.comparison_variants(["base", "step-100", "step-200", "step-500"], "step-100")         == ("base", "step-100", "step-500")
+    with pytest.raises(ValueError):
+        gate.comparison_variants(["base", "step-300", "step-500"], "step-500")
+    with pytest.raises(ValueError):
+        gate.comparison_variants(["base", "step-500"])
 
 
 def verdict(variant, ears="y", tail="y", hair="y", face="y", pencil="y", pose="y"):

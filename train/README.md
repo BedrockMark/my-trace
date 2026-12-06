@@ -46,6 +46,7 @@ The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSy
    - estimate ~2-2.5 h at 512² (384² ran 7.5 s/step); timeout -> last epoch checkpoint still usable
 5. Gate -> `bash train/submit_render.sh gate outputs/plan3/gate-v2 base,step-300,step-500 outputs/plan3/train-v2` (~0.7 GPU-h)
 6. Download `outputs/plan3/train-v2/` (loss CSV, result JSON) + `outputs/plan3/gate-v2/` -> locally `uv run python -m train.gate sheets --run outputs/plan3/gate-v2`
+   - also writes `compare/<shot>.mp4`: guide (held-out drawing or input pose) | base | mid (`--mid`, default middle checkpoint) | final
 7. Compare gate-v2 with gate-v1 -> if pose still fails -> pose renderer next (face + hand keypoints, bigger rig motion), then spec §7 routes
 
 ### Gate shots
