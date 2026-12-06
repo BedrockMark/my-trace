@@ -94,6 +94,11 @@ def run(out, seed):
     out.mkdir(parents=True, exist_ok=False)
     pipe = WanVideoPipeline.from_pretrained(torch_dtype=dtype, device="cuda", model_configs=configs,
                                             tokenizer_config=ModelConfig(path=str(tokenizer)))
+    # The pinned DiffSynth offload map omits the standalone EqualConv2d
+    # at the end of EncoderApp and the Direction projection that follows it.
+    motion = pipe.animate_adapter.motion_encoder
+    motion.enc.net_app.convs[-1].to(pipe.device)
+    motion.dec.direction.to(pipe.device)
     base = {}
     for variant in ("base", "step-120"):
         if variant == "step-120":
