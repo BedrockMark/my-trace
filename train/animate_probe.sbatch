@@ -10,8 +10,8 @@
 
 set -euo pipefail
 
-if [[ $# -lt 4 || $# -gt 5 ]]; then
-    echo 'Submit with python -m pipeline.slurm.submit [--train] --out RUN_DIRECTORY' >&2
+if [[ $# -lt 4 || $# -gt 7 ]]; then
+    echo 'Submit with python -m pipeline.slurm.submit [--train [--epochs N]] --out RUN_DIRECTORY' >&2
     exit 2
 fi
 

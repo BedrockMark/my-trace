@@ -23,29 +23,30 @@ The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSy
   - close-up pose -> small upper-body skeleton at the bottom -> weak conditioning (not a training-depth issue)
 - Six-shot gate renderer -> `train/gate.py` (render / sheets / summary), `train/gate.sbatch`, `train/submit_render.sh`
 
-### Deeper training?
+- Gate-v1 job (18 renders, ~2.2 min each) -> sheets in `outputs/plan3/gate-v1/sheets/`:
+  - pose ✗ -> wave arm ghosted, jump arms barely move, close-up framing ignored
+  - identity ~ -> ears / hair / clip ✓; tail ✗ in front views; hoodie -> dress + tie ✗
+  - style ~ -> pencil but faint, furry hair hatching; frame 0 washed out in every variant
+  - step-72 ≈ step-120 -> more steps on the same 12 clips won't help
+- Cause -> exporter used 56 of 186 usable drawings:
+  - 45 of 89 sequences = 1 drawing; most others 2-6 drawings -> < 9 samples -> dropped
+  - duplicate rows skipped -> replayed halves of sequences cut off
+- Exporter fix -> duplicates replay their original; short runs ping-pong to 9 frames; single drawings -> static clips; end-aligned tail window
+  - `outputs/plan3/dataset-v2` (512², 9 frames) -> 100 train clips (32 regular, 22 padded, 46 static), 168 drawings; holdout clips unchanged
+  - 17 frames rejected -> close-up holdout too short; most clips would be padding
+- Training -> 384² or 512² datasets; `--epochs` (default 5); checkpoint every epoch
+- Renderer -> 4-frame held lead-in rendered and dropped (frame-0 washout); gate takes a checkpoint directory
 
-- Not decided yet <- 2 shots, 1 checkpoint
-- LoRA effect strong (style + ears/hair/face) -> training works
-- Gaps = tail + hoodie -> identity details
-- Loss after step 48 ≈ flat (0.083 -> 0.086 -> 0.074) -> slow gains on 12 clips
-- Gate renders step-72 + step-120 -> trend decides:
-  - step-120 clearly better than step-72 on tail/hoodie -> train longer (resume from step-120; resume not built yet)
-  - no gain -> data volume is the limit -> spec §7 routes (bob-hair motion samples / reserve videos / image LoRA)
+### Next: train-v2 on dataset-v2
 
-### Next: render the six-shot gate
-
-1. Server checkout root -> `git pull`
-2. `bash train/submit_render.sh gate` -> prints job ID
-   - default -> run dir `outputs/plan3/gate-v1`, variants `base,step-72,step-120` = 18 renders (~2 min each -> ~1 GPU-h)
-   - PyAV check fails -> `.temp/diffsynth-venv/bin/python -m pip install --upgrade av` -> retry
-   - job hits 3 h / fails mid-way -> rerun the same command -> finished renders skipped
-3. Wait -> email or `squeue -u "$USER"`
-4. WinSCP download -> `outputs/plan3/gate-v1/` + `outputs/plan3/gate-<job-id>.log`
-5. Locally -> `uv run python -m train.gate sheets --run outputs/plan3/gate-v1`
-   -> `sheets/<shot>.png`, `videos/<shot>.mp4`, `verdicts.csv` template
-6. Claude fills `verdicts.csv` (y / n / u per ears, tail, hair, face, pencil, pose) -> `uv run python -m train.gate summary --run outputs/plan3/gate-v1` -> `summary.md`
-7. You approve sufficiency or pick a route -> only then add reserve data or train longer
+1. WinSCP -> upload `outputs/plan3/dataset-v2/` to the server checkout's `outputs/plan3/`
+2. Server checkout root -> `git pull`
+3. Dry run -> `.temp/diffsynth-venv/bin/python -m pipeline.slurm.submit --train --dataset outputs/plan3/dataset-v2 --out outputs/plan3/train-v2 --dry-run`
+4. Submit -> same command without `--dry-run` -> 5 epochs × 100 clips = 500 steps, checkpoints `step-100` … `step-500`
+   - estimate ~2-2.5 h at 512² (384² ran 7.5 s/step); timeout -> last epoch checkpoint still usable
+5. Gate -> `bash train/submit_render.sh gate outputs/plan3/gate-v2 base,step-300,step-500 outputs/plan3/train-v2` (~0.7 GPU-h)
+6. Download `outputs/plan3/train-v2/` (loss CSV, result JSON) + `outputs/plan3/gate-v2/` -> locally `uv run python -m train.gate sheets --run outputs/plan3/gate-v2`
+7. Compare gate-v2 with gate-v1 -> if pose still fails -> pose renderer next (face + hand keypoints, bigger rig motion), then spec §7 routes
 
 ### Gate shots
 

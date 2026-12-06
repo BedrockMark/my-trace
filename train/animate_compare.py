@@ -17,6 +17,7 @@ CHECKPOINT = ROOT / "train-v1/step-120.safetensors"
 CLOSE_UP_BOX = (78, 180, 282, 384)
 REFERENCE_BOX = (4, 156, 232, 384)
 RENDER_SIZE = 512
+LEAD_IN = 4  # held frames rendered before each shot and dropped (one VAE latent)
 
 
 def close_up_motion(frames):
@@ -125,12 +126,20 @@ def load_pipeline():
 
 
 def generate(pipe, inputs, count, seed):
-    """Render `count` frames; Animate reserves one latent (four video frames) for the reference."""
+    """Render `count` frames; Animate reserves one latent (four video frames) for the reference.
+
+    The causal VAE decodes the first video frame from a latent of its own, and that frame came
+    out washed out in every gate render. A held lead-in of LEAD_IN copies of the first pose and
+    face frame absorbs it and is dropped from the result.
+    """
+    inputs = dict(inputs)
+    for key in ("animate_pose_video", "animate_face_video"):
+        inputs[key] = [inputs[key][0]] * LEAD_IN + list(inputs[key])
     frames = pipe(**inputs, seed=seed, height=RENDER_SIZE, width=RENDER_SIZE,
-                  num_frames=count + 4, num_inference_steps=32, cfg_scale=1, tiled=True)
-    if len(frames) != count:
-        raise ValueError(f"Expected {count} generated frames, got {len(frames)}")
-    return frames
+                  num_frames=LEAD_IN + count + 4, num_inference_steps=32, cfg_scale=1, tiled=True)
+    if len(frames) != LEAD_IN + count:
+        raise ValueError(f"Expected {LEAD_IN + count} generated frames, got {len(frames)}")
+    return frames[LEAD_IN:]
 
 
 def run(out, seed):

@@ -107,4 +107,4 @@ def test_formal_training_checks_full_manifest_and_requests_training_job(tmp_path
     submit.main()
     args = shlex.split(capsys.readouterr().out)
     assert "--job-name=trace-animate-train" in args
-    assert args[-1] == "--train"
+    assert args[-3:] == ["--train", "--epochs", "5"]

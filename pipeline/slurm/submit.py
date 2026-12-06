@@ -35,7 +35,8 @@ def main():
     parser.add_argument("--dataset", type=Path, default=Path("outputs/plan3/dataset"))
     parser.add_argument("--trainer", type=Path, default=Path(".temp/DiffSynth-Studio"))
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--train", action="store_true", help="Train for 10 epochs on train.csv")
+    parser.add_argument("--train", action="store_true", help="Train on train.csv")
+    parser.add_argument("--epochs", type=int, default=5, help="Training epochs (with --train)")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:
@@ -43,7 +44,9 @@ def main():
         if args.train:
             read_dataset((PROJECT_ROOT / args.dataset).resolve(), "train.csv")
             command.insert(2, "--job-name=trace-animate-train")
-            command.append("--train")
+            if args.epochs < 1:
+                raise ValueError("--epochs must be at least 1")
+            command += ["--train", "--epochs", str(args.epochs)]
         offline = os.environ.get("DIFFSYNTH_SKIP_DOWNLOAD", "True").lower() == "true"
         if offline:
             command.insert(2, "--export=ALL,DIFFSYNTH_SKIP_DOWNLOAD=True")

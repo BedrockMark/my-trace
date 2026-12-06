@@ -14,14 +14,15 @@ DIFFSYNTH_COMMIT = "32ef37e4fc38400f9fe14b1affd335dad9cdf50d"
 MODEL = "Wan-AI/Wan2.2-Animate-14B"
 WEIGHTS = ("diffusion_pytorch_model*.safetensors", "models_t5_umt5-xxl-enc-bf16.pth",
            "Wan2.1_VAE.pth", "models_clip_open-clip-xlm-roberta-large-vit-huge-14.pth")
+SIZES = (384, 512)
 MEDIA_KEYS = ("video", "animate_pose_video", "animate_face_video", "src_ref")
 
 
 def read_dataset(root, metadata_name):
     bundle = json.loads((root / "bundle.json").read_text(encoding="utf-8"))
     size, frames = bundle["size"], bundle["frames"]
-    if bundle["fps"] != 16 or size != 384 or frames != 9:
-        raise ValueError("Wan Animate training expects the 384×384, 9-frame, 16 fps dataset")
+    if bundle["fps"] != 16 or size not in SIZES or frames != 9:
+        raise ValueError("Wan Animate training expects a 384² or 512², 9-frame, 16 fps dataset")
     with (root / metadata_name).open(encoding="utf-8", newline="") as stream:
         rows = list(csv.DictReader(stream))
     distinct_clips = len({row.get("video") for row in rows})
@@ -49,8 +50,9 @@ def read_probe(root):
 def run(args):
     metadata_name = "train.csv" if args.train else "probe.csv"
     size, frames, clips = read_dataset(args.dataset, metadata_name)
-    epochs = 10 if args.train else 1
-    save_steps = 2 * clips if args.train else 1
+    epochs = args.epochs if args.train else 1
+    # One checkpoint per epoch, so a run stopped by the wall-time limit keeps its progress.
+    save_steps = clips if args.train else 1
     expected_steps = clips * epochs
     upstream = args.trainer / "examples/wanvideo/model_training/train.py"
     commit = subprocess.check_output(["git", "-C", str(args.trainer), "rev-parse", "HEAD"], text=True).strip()
@@ -140,8 +142,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("dataset", "trainer", "out"):
         parser.add_argument(f"--{flag}", type=lambda value: Path(value).resolve(), required=True)
-    parser.add_argument("--train", action="store_true", help="Train for 10 epochs on train.csv")
-    run(parser.parse_args())
+    parser.add_argument("--train", action="store_true", help="Train on train.csv")
+    parser.add_argument("--epochs", type=int, default=5, help="Training epochs (with --train)")
+    args = parser.parse_args()
+    if args.epochs < 1:
+        parser.error("--epochs must be at least 1")
+    run(args)
 
 
 if __name__ == "__main__":

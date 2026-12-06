@@ -33,13 +33,23 @@ class Drawing:
     face: Path
     skeleton: Skeleton
 
+    @property
+    def id(self):
+        """ID of the drawn image; a replayed duplicate shares its original's ID."""
+        return self.skeleton.drawing_id
+
+    @property
+    def replay(self):
+        return self.row.duplicate_of is not None
+
 
 def drawings_by_sequence(data, holdouts):
-    groups = defaultdict(list)
+    """Group usable drawings by sequence; duplicate rows replay their original's assets."""
+    rows = [row for row in read_manifest(data / "manifest.jsonl")
+            if row.status == "train" and row.character == "cat_ear"]
     held_ids = set()
-    for row in read_manifest(data / "manifest.jsonl"):
-        if row.status != "train" or row.character != "cat_ear":
-            continue
+    assets = {}
+    for row in rows:
         if row.sequence_id in holdouts:
             held_ids.update((row.id, row.duplicate_of))
         if row.duplicate_of is not None:
@@ -55,7 +65,13 @@ def drawings_by_sequence(data, holdouts):
         if skeleton.drawing_id != row.id:
             raise ValueError(f"Drawing ID mismatch in {trace}")
         if skeleton.status in {"corrected", "verified"}:
-            groups[row.sequence_id].append(Drawing(row, image, face, skeleton))
+            assets[row.id] = (image, face, skeleton)
+    held_ids.discard(None)
+    groups = defaultdict(list)
+    for row in rows:
+        source = assets.get(row.duplicate_of or row.id)
+        if source is not None:
+            groups[row.sequence_id].append(Drawing(row, *source))
     return groups, held_ids
 
 
@@ -86,6 +102,30 @@ def sample_holds(run):
             sample += 1
 
 
+def ping_pong(sampled, frames):
+    """Extend a short run to ``frames`` samples by playing it back and forth."""
+    if len(sampled) >= frames:
+        return sampled
+    cycle = sampled + sampled[-2:0:-1] if len(sampled) > 1 else sampled
+    return [cycle[i % len(cycle)] for i in range(frames)]
+
+
+def clip_windows(sampled, frames, *, salvage=True, key=lambda item: item):
+    """Windows sharing one boundary sample.
+
+    ``salvage`` ping-pongs a run shorter than ``frames`` and adds an end-aligned window when
+    the tail after the regular windows holds a drawing (by ``key``) they never show.
+    """
+    if len(sampled) < frames:
+        return [(0, ping_pong(sampled, frames))] if salvage else []
+    starts = list(range(0, len(sampled) - frames + 1, frames - 1))
+    end = starts[-1] + frames
+    shown = {key(item) for item in sampled[:end]}
+    if salvage and any(key(item) not in shown for item in sampled[end:]):
+        starts.append(len(sampled) - frames)
+    return [(start, sampled[start:start + frames]) for start in starts]
+
+
 def choose_reference(candidates, clip):
     first = clip[0].row
 
@@ -100,7 +140,8 @@ def choose_reference(candidates, clip):
                 abs(drawing.row.index - first.index), drawing.row.id)
 
     return min(
-        (drawing for drawing in candidates if drawing.row.sequence_id != first.sequence_id),
+        (drawing for drawing in candidates
+         if drawing.row.sequence_id != first.sequence_id and drawing.id not in {d.id for d in clip}),
         key=score,
         default=None,
     )
@@ -143,7 +184,7 @@ def export(data, out, *, holdouts, frames, size):
     for sequence, drawings in groups.items():
         if sequence not in holdouts:
             for drawing in drawings:
-                if drawing.row.id not in held_ids:
+                if not drawing.replay and drawing.id not in held_ids:
                     references[drawing.row.video_id].append(drawing)
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -155,14 +196,13 @@ def export(data, out, *, holdouts, frames, size):
         covered_holdouts = set()
         for sequence, drawings in sorted(groups.items()):
             split = "holdout" if sequence in holdouts else "train"
-            eligible = [d for d in drawings if split == "holdout" or d.row.id not in held_ids]
+            eligible = [d for d in drawings if split == "holdout"
+                        or not {d.row.id, d.id} & held_ids]
             for run in contiguous_runs(eligible):
                 sampled = list(sample_holds(run))
-                for start in range(0, len(sampled) - frames + 1, frames - 1):
-                    clip = sampled[start:start + frames]
-                    frame_ids = [drawing.row.id for drawing in clip]
-                    if len(set(frame_ids)) < 2:
-                        continue
+                for start, clip in clip_windows(sampled, frames, salvage=split == "train",
+                                                key=lambda drawing: drawing.id):
+                    frame_ids = [drawing.id for drawing in clip]
                     reference = choose_reference(references[clip[0].row.video_id], clip)
                     if reference is None:
                         continue
@@ -172,7 +212,8 @@ def export(data, out, *, holdouts, frames, size):
                     if split == "holdout":
                         covered_holdouts.add(sequence)
                     clips.append({"sequence": sequence, "split": split, "frame_ids": frame_ids,
-                                  "reference_id": reference.row.id, "files": files})
+                                  "reference_id": reference.id, "padded": len(sampled) < frames,
+                                  "files": files})
 
         if not metadata["train"]:
             raise ValueError("No training clips. Check reviewed traces, face crops and clip length.")

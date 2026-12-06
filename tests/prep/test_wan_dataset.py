@@ -58,8 +58,10 @@ def test_wan_dataset_keeps_holdouts_out_of_training_and_synchronizes_clips(tmp_p
         assert len(item["frame_ids"]) == 9
         assert item["frame_ids"][0] == item["frame_ids"][1]
 
+    train_clip, = [item for item in bundle["clips"] if item["sequence"] == "train-a"]
+    assert not train_clip["padded"]
     with (out / "train.csv").open(newline="") as stream:
-        train, = csv.DictReader(stream)
+        train, = [row for row in csv.DictReader(stream) if row["video"] == train_clip["files"]["video"]]
     assert set(train) == {"video", "animate_pose_video", "animate_face_video", "src_ref", "prompt"}
     assert Image.open(out / train["src_ref"]).size == (64, 64)
     target = decode(out / train["video"])
@@ -69,7 +71,11 @@ def test_wan_dataset_keeps_holdouts_out_of_training_and_synchronizes_clips(tmp_p
     assert pose[0].shape == (64, 64, 3)
     assert face[0].shape == (512, 512, 3)
     assert np.allclose([frame.mean() for frame in target], [frame.mean() for frame in face], atol=2)
-    assert next(item for item in bundle["clips"] if item["split"] == "train")["reference_id"] == rows[11].id
+    assert train_clip["reference_id"] == rows[11].id
+    # The reference sequence's replay of a held-out drawing never enters training.
+    reference_clip, = [item for item in bundle["clips"] if item["sequence"] == "reference"]
+    assert set(reference_clip["frame_ids"]) == {rows[10].id, rows[11].id}
+    assert reference_clip["padded"]
 
 
 def test_wan_dataset_does_not_bridge_a_missing_face(tmp_path):
@@ -78,6 +84,46 @@ def test_wan_dataset_does_not_bridge_a_missing_face(tmp_path):
     rows += [sample(data, 5, "reference")]
     write_manifest(rows, data / "manifest.jsonl")
     out = tmp_path / "bundle"
+    wan_dataset.export(data, out, holdouts=set(), frames=9, size=64)
+    bundle = json.loads((out / "bundle.json").read_text())
+    runs = sorted(set(item["frame_ids"]) for item in bundle["clips"] if item["sequence"] == "train-a")
+    assert runs == [{rows[0].id, rows[1].id}, {rows[3].id, rows[4].id}]
+
+
+def test_wan_dataset_fails_without_any_usable_drawing(tmp_path):
+    data = tmp_path / "data"
+    rows = [sample(data, 0, "train-a", crop=False)]
+    write_manifest(rows, data / "manifest.jsonl")
+    out = tmp_path / "bundle"
     with pytest.raises(ValueError, match="No training clips"):
         wan_dataset.export(data, out, holdouts=set(), frames=9, size=64)
     assert not out.exists()
+
+
+def test_wan_dataset_replays_duplicates_with_their_original_drawing(tmp_path):
+    data = tmp_path / "data"
+    rows = [sample(data, i, "train-a") for i in range(3)]
+    rows += [sample(data, 3, "train-a", duplicate_of=rows[0].id),
+             sample(data, 4, "train-a", duplicate_of=rows[1].id)]
+    rows += [sample(data, 5, "reference")]
+    write_manifest(rows, data / "manifest.jsonl")
+    out = tmp_path / "bundle"
+    wan_dataset.export(data, out, holdouts=set(), frames=9, size=64)
+    bundle = json.loads((out / "bundle.json").read_text())
+    clip, = [item for item in bundle["clips"] if item["sequence"] == "train-a"]
+    ids = [rows[i].id for i in (0, 0, 1, 1, 2, 2, 0, 0, 1)]
+    assert clip["frame_ids"] == ids
+    assert not clip["padded"]
+    assert all(item["reference_id"] != rows[3].id for item in bundle["clips"])
+
+
+def test_ping_pong_and_tail_windows():
+    assert wan_dataset.ping_pong(list("abc"), 9) == list("abcbabcba")
+    assert wan_dataset.ping_pong(["a"], 5) == ["a"] * 5
+    windows = wan_dataset.clip_windows(list(range(20)), 9)
+    assert [start for start, _ in windows] == [0, 8, 11]
+    assert windows[-1][1] == list(range(11, 20))
+    assert wan_dataset.clip_windows(list(range(17)), 9) == [(0, list(range(9))), (8, list(range(8, 17)))]
+    assert [s for s, _ in wan_dataset.clip_windows(list(range(9)) + [8], 9)] == [0]
+    assert wan_dataset.clip_windows(list(range(5)), 9, salvage=False) == []
+    assert [s for s, _ in wan_dataset.clip_windows(list(range(20)), 9, salvage=False)] == [0, 8]

@@ -1,6 +1,7 @@
 from PIL import Image
 import pytest
 
+from train import animate_compare
 from train.animate_compare import close_up_motion, comparison_frames
 
 
@@ -22,3 +23,21 @@ def test_comparison_rejects_missing_generated_frame():
     frames = [Image.new("RGB", (384, 384))]
     with pytest.raises(ValueError, match="frame count"):
         list(comparison_frames(frames, frames, frames, [], reference_label="Target"))
+
+
+def test_generate_drops_a_held_lead_in():
+    calls = {}
+
+    def pipe(**kwargs):
+        calls.update(kwargs)
+        return list(range(kwargs["num_frames"] - 4))
+
+    pose, face = [f"p{i}" for i in range(5)], [f"f{i}" for i in range(5)]
+    inputs = {"animate_pose_video": pose, "animate_face_video": face, "prompt": "x"}
+    frames = animate_compare.generate(pipe, inputs, 5, seed=0)
+    lead = animate_compare.LEAD_IN
+    assert frames == list(range(lead, lead + 5))
+    assert calls["animate_pose_video"] == ["p0"] * lead + pose
+    assert calls["animate_face_video"] == ["f0"] * lead + face
+    assert (calls["num_frames"] - 1) % 4 == 0
+    assert inputs["animate_pose_video"] == pose
