@@ -13,6 +13,16 @@ from train.animate_probe import MODEL
 
 ROOT = Path("outputs/plan3")
 CHECKPOINT = ROOT / "train-v1/step-120.safetensors"
+# Fixed framing for held-out sequence s057, in the 384px dataset coordinates.
+CLOSE_UP_BOX = (78, 180, 282, 384)
+REFERENCE_BOX = (4, 156, 232, 384)
+RENDER_SIZE = 512
+
+
+def close_up_motion(frames):
+    # Two forward/backward passes. Avoid dwelling at the turnarounds.
+    cycle = list(frames) + list(frames[-2:0:-1])
+    return cycle * 2 + [frames[0]]
 
 
 def read_video(path, count, size):
@@ -41,6 +51,13 @@ def read_shots():
         pose = read_video(directory / "src_pose.mp4", count, 384)
         face = read_video(directory / "src_face.mp4", count, 512)
         target = read_video(dataset / row["video"], count, 384) if name == "close-up" else [reference] * count
+        if name == "close-up":
+            pose = close_up_motion([frame.crop(CLOSE_UP_BOX) for frame in pose])
+            target = close_up_motion([frame.crop(CLOSE_UP_BOX) for frame in target])
+            face = close_up_motion(face)
+            reference = reference.crop(REFERENCE_BOX)
+        reference = reference.resize((RENDER_SIZE, RENDER_SIZE), Image.Resampling.LANCZOS)
+        pose = [frame.resize(reference.size, Image.Resampling.BILINEAR) for frame in pose]
         shots[name] = (dict(prompt=row["prompt"], input_image=reference,
                             animate_pose_video=pose, animate_face_video=face), target)
     return shots
@@ -51,11 +68,12 @@ def comparison_frames(pose, reference, base, adapter, reference_label):
         raise ValueError("Comparison frame counts differ")
     labels = ["Input pose", reference_label, "Base Wan", "Step 120"]
     for frames in zip(pose, reference, base, adapter):
-        canvas = Image.new("RGB", (1536, 416))
+        size = frames[2].width
+        canvas = Image.new("RGB", (4 * size, size + 32))
         draw = ImageDraw.Draw(canvas)
         for i, (image, label) in enumerate(zip(frames, labels)):
-            canvas.paste(image.resize((384, 384)), (i * 384, 32))
-            draw.text((i * 384 + 12, 9), label, fill="white")
+            canvas.paste(image.resize((size, size), Image.Resampling.LANCZOS), (i * size, 32))
+            draw.text((i * size + 12, 9), label, fill="white")
         yield canvas
 
 
@@ -63,9 +81,12 @@ def save_video(path, frames):
     partial = path.with_suffix(".partial.mp4")
     with av.open(str(partial), "w") as container:
         stream = container.add_stream("libx264", rate=16)
-        stream.width, stream.height = 1536, 416
+        frames = iter(frames)
+        first = next(frames)
+        stream.width, stream.height = first.size
         stream.pix_fmt = "yuv420p"
         stream.options = {"crf": "16"}
+        container.mux(stream.encode(av.VideoFrame.from_image(first)))
         for image in frames:
             container.mux(stream.encode(av.VideoFrame.from_image(image)))
         container.mux(stream.encode())
@@ -108,8 +129,8 @@ def run(out, seed):
         for name, (inputs, target) in shots.items():
             print(f"Rendering {variant} / {name}, seed {seed}", flush=True)
             # Animate reserves one latent (four video frames) for the reference.
-            frames = pipe(**inputs, seed=seed, height=384, width=384, num_frames=len(target) + 4,
-                          num_inference_steps=20, cfg_scale=1, tiled=True)
+            frames = pipe(**inputs, seed=seed, height=RENDER_SIZE, width=RENDER_SIZE,
+                          num_frames=len(target) + 4, num_inference_steps=32, cfg_scale=1, tiled=True)
             if len(frames) != len(target):
                 raise ValueError(f"{name}: expected {len(target)} generated frames, got {len(frames)}")
             if variant == "base":

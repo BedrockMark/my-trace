@@ -96,6 +96,12 @@ It checks PyAV and the H.264 encoder before requesting a GPU. If that check fail
 The submitter requests end and failure emails at the address in `.env`.
 Slurm writes the log to `outputs/plan3/compare-<job-id>.log`.
 The renderer writes `close-up.mp4` and `wave.mp4` to the adjacent `compare-<job-id>/` folder.
+Both clips run for 33 frames at 16 fps. The close-up reframes the nine held-out
+frames around the face and paws. It runs the synchronized pose, face and target
+forward and backward twice. Both model variants generate all 33 frames.
+Each model renders at 512×512 with 32 sampling steps. The comparison preserves
+that resolution in each generated panel. These settings take more GPU time than
+the initial 384×384, 20-step comparison.
 For earlier jobs submitted with the original script, check `./slurm-<job-id>.out` in the submission directory.
 
 Generate samples from the three held-out clips and the three rig shots. In each contact sheet, show the generated drawing and input pose beside the matched held-out drawing or, for rig shots, the canonical reference. For every generated drawing, record whether the expected ears, tail, hair length and face are consistent and whether the pose matches. Mark regions outside the framing as unobservable, and include the numerator and denominator for the 80% identity threshold. Include a pencil-style verdict based on the side-by-side frames. The user decides sample sufficiency from those sheets and verdicts before any reserve data is added.

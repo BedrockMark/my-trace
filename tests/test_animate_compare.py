@@ -1,7 +1,14 @@
 from PIL import Image
 import pytest
 
-from train.animate_compare import comparison_frames
+from train.animate_compare import close_up_motion, comparison_frames
+
+
+def test_close_up_motion_keeps_turnarounds_and_finishes_on_first_pose():
+    motion = close_up_motion(list(range(9)))
+    assert len(motion) == 33
+    assert motion[::8] == [0, 8, 0, 8, 0]
+    assert all(abs(a - b) == 1 for a, b in zip(motion, motion[1:]))
 
 
 def test_comparison_keeps_pose_reference_base_and_adapter_in_order():
