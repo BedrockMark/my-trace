@@ -152,7 +152,7 @@ def read_rgb(path, size):
         return np.asarray(image.convert("RGB").resize((size, size), Image.Resampling.LANCZOS))
 
 
-def write_clip(out, folder, clip, reference, size):
+def write_clip(out, folder, clip, reference, size, hands=False):
     def save_video(filename, frames):
         path = folder / filename
         write_rgb_video(frames, out / path, FPS)
@@ -161,7 +161,7 @@ def write_clip(out, folder, clip, reference, size):
     target = save_video("target.mp4", (read_rgb(drawing.image, size) for drawing in clip))
     face = save_video("src_face.mp4", (read_rgb(drawing.face, FACE_SIZE) for drawing in clip))
     pose = folder / "src_pose.mp4"
-    write_pose_video((drawing.skeleton for drawing in clip), out / pose, FPS, (size, size))
+    write_pose_video((drawing.skeleton for drawing in clip), out / pose, FPS, (size, size), hands)
     ref = folder / "src_ref.png"
     Image.fromarray(read_rgb(reference.image, size)).save(out / ref)
     return dict(zip(FIELDS, (target, pose.as_posix(), face, ref.as_posix(), STYLE)))
@@ -174,7 +174,7 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def export(data, out, *, holdouts, frames, size):
+def export(data, out, *, holdouts, frames, size, hands=False):
     if frames < 9 or frames % 4 != 1 or size <= 0 or size % 16:
         raise ValueError("Use 4N+1 frames (at least 9) and a positive size divisible by 16")
     if out.exists() or out.is_symlink():
@@ -207,7 +207,7 @@ def export(data, out, *, holdouts, frames, size):
                     if reference is None:
                         continue
                     folder = Path(split) / sequence / f"{run[0].row.index:04d}-{start:04d}"
-                    files = write_clip(root, folder, clip, reference, size)
+                    files = write_clip(root, folder, clip, reference, size, hands)
                     metadata[split].append(files)
                     if split == "holdout":
                         covered_holdouts.add(sequence)
@@ -222,7 +222,7 @@ def export(data, out, *, holdouts, frames, size):
         for split, rows in metadata.items():
             write_csv(root / f"{split}.csv", rows)
         write_csv(root / "probe.csv", metadata["train"][:2])
-        bundle = {"fps": FPS, "frames": frames, "size": size, "holdouts": sorted(holdouts), "clips": clips}
+        bundle = {"fps": FPS, "frames": frames, "size": size, "hands": hands, "holdouts": sorted(holdouts), "clips": clips}
         (root / "bundle.json").write_text(json.dumps(bundle, indent=2) + "\n", encoding="utf-8")
         if out.exists() or out.is_symlink():
             raise ValueError(f"Output already exists at {out}")
@@ -239,9 +239,11 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--frames", type=int, default=9)
     parser.add_argument("--size", type=int, default=384)
+    parser.add_argument("--hands", action="store_true", help="Draw synthetic hands at the wrists")
     args = parser.parse_args()
     try:
-        train, held = export(args.data, args.out, holdouts=HOLDOUTS, frames=args.frames, size=args.size)
+        train, held = export(args.data, args.out, holdouts=HOLDOUTS, frames=args.frames, size=args.size,
+                             hands=args.hands)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(f"Wrote {train} training clips and {held} held-out clips to {args.out}")

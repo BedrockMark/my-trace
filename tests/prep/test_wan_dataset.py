@@ -50,7 +50,7 @@ def test_wan_dataset_keeps_holdouts_out_of_training_and_synchronizes_clips(tmp_p
     wan_dataset.export(data, out, holdouts={"held"}, frames=9, size=64)
 
     bundle = json.loads((out / "bundle.json").read_text())
-    assert bundle["holdouts"] == ["held"]
+    assert bundle["holdouts"] == ["held"] and bundle["hands"] is False
     assert {item["split"] for item in bundle["clips"]} == {"train", "holdout"}
     for item in bundle["clips"]:
         assert item["reference_id"] not in [row.id for row in rows[5:10]]
@@ -115,6 +115,19 @@ def test_wan_dataset_replays_duplicates_with_their_original_drawing(tmp_path):
     assert clip["frame_ids"] == ids
     assert not clip["padded"]
     assert all(item["reference_id"] != rows[3].id for item in bundle["clips"])
+
+
+def test_wan_dataset_passes_hands_to_the_pose_renderer(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    write_manifest([sample(data, i, "train-a") for i in range(5)] + [sample(data, 5, "reference")],
+                   data / "manifest.jsonl")
+    calls = []
+    render = wan_dataset.write_pose_video
+    monkeypatch.setattr(wan_dataset, "write_pose_video",
+                        lambda *args: calls.append(args[-1]) or render(*args))
+    wan_dataset.export(data, tmp_path / "bundle", holdouts=set(), frames=9, size=64, hands=True)
+    assert calls and all(calls)
+    assert json.loads((tmp_path / "bundle/bundle.json").read_text())["hands"] is True
 
 
 def test_ping_pong_and_tail_windows():

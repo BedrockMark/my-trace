@@ -20,7 +20,8 @@ from train.animate_compare import (CLOSE_UP_BOX, REFERENCE_BOX, RENDER_SIZE, clo
 
 
 ROOT = Path("outputs/plan3")
-DATASET = ROOT / "dataset"
+DATASET = ROOT / "dataset"  # replaced by --dataset
+RIG = ROOT / "rig"  # replaced by --rig
 CHECKPOINTS = ROOT / "train-v1"
 FRAMES = 33
 CELL = 256
@@ -34,12 +35,12 @@ class Shot:
     name: str
     source: str  # holdout clip directory under the dataset, or rig shot directory
     held_out: bool
-    crop: tuple | None = None
+    crop: tuple | None = None  # in 384² dataset pixels, scaled to the dataset's size
     reference_crop: tuple | None = None
 
     @property
     def directory(self):
-        return DATASET / "holdout" / self.source if self.held_out else ROOT / "rig" / self.source
+        return DATASET / "holdout" / self.source if self.held_out else RIG / self.source
 
     @property
     def target_label(self):
@@ -80,18 +81,21 @@ def load_shot(shot, text):
     count = 9 if shot.held_out else FRAMES
     with Image.open(directory / "src_ref.png") as image:
         reference = image.convert("RGB")
-    pose = read_video(directory / "src_pose.mp4", count, 384)
+    size = reference.width if shot.held_out else 384  # datasets export at 384² or 512²
+    pose = read_video(directory / "src_pose.mp4", count, size)
     face = read_video(directory / "src_face.mp4", count, 512)
+    crop, reference_crop = (None if box is None else tuple(round(v * size / 384) for v in box)
+                            for box in (shot.crop, shot.reference_crop))
     if shot.held_out:
-        target = read_video(directory / "target.mp4", count, 384)
-        if shot.crop:
-            pose = [frame.crop(shot.crop) for frame in pose]
-            target = [frame.crop(shot.crop) for frame in target]
+        target = read_video(directory / "target.mp4", count, size)
+        if crop:
+            pose = [frame.crop(crop) for frame in pose]
+            target = [frame.crop(crop) for frame in target]
         pose, face, target = (close_up_motion(frames) for frames in (pose, face, target))
     else:
         target = [reference] * count
-    if shot.reference_crop:
-        reference = reference.crop(shot.reference_crop)
+    if reference_crop:
+        reference = reference.crop(reference_crop)
     reference = reference.resize((RENDER_SIZE, RENDER_SIZE), Image.Resampling.LANCZOS)
     pose = [frame.resize(reference.size, Image.Resampling.BILINEAR) for frame in pose]
     if not len(pose) == len(face) == len(target) == FRAMES:
@@ -265,8 +269,11 @@ def main():
     parser.add_argument("--variants", default="base,step-72,step-120")
     parser.add_argument("--checkpoints", type=Path, default=CHECKPOINTS)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--dataset", type=Path, default=DATASET, help="Dataset with the held-out clips")
+    parser.add_argument("--rig", type=Path, default=RIG, help="Folder with the wave, jump and side-view shots")
     parser.add_argument("--mid", help="Mid-training checkpoint for the compare videos (default: middle one)")
     args = parser.parse_args()
+    globals().update(DATASET=args.dataset, RIG=args.rig)
     if args.command == "render":
         render(args.run, [v.strip() for v in args.variants.split(",") if v.strip()], args.checkpoints, args.seed)
     elif args.command == "sheets":

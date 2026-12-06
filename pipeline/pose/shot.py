@@ -88,13 +88,14 @@ def export(args):
         motion = project(args, motion_path)
         if len(motion["frames"]) != args.frames or motion["fps"] != args.fps:
             raise ValueError("Blender projection returned an unexpected frame count or rate")
-        write_pose_video(skeletons(motion), staging / "src_pose.mp4", args.fps, (args.size, args.size))
+        write_pose_video(skeletons(motion), staging / "src_pose.mp4", args.fps, (args.size, args.size),
+                         hands=args.hands)
         write_rgb_video(repeat(face_pixels, args.frames), staging / "src_face.mp4", args.fps)
         with Image.open(ref_path) as reference:
             reference.convert("RGB").save(staging / "src_ref.png")
         motion["conditioning"] = {
             "reference_id": args.reference_id, "face_id": face_id,
-            "expression": args.expression, "pose_video_size": args.size,
+            "expression": args.expression, "pose_video_size": args.size, "hands": args.hands,
         }
         motion_path.write_text(json.dumps(motion, indent=2, allow_nan=False) + "\n", encoding="utf-8")
         if output.exists() or output.is_symlink():
@@ -117,6 +118,7 @@ def main():
     parser.add_argument("--reference-id", default=CANONICAL_REFERENCE)
     parser.add_argument("--expression", default="neutral")
     parser.add_argument("--face-id", help="Use this exact face crop for the requested expression")
+    parser.add_argument("--hands", action="store_true", help="Draw synthetic hands at the wrists")
     parser.add_argument("--frames", type=int, default=33)
     parser.add_argument("--fps", type=int, default=16)
     parser.add_argument("--size", type=int, default=960, help="Wan pose video side length, aligned to 16")

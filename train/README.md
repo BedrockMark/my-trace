@@ -49,6 +49,28 @@ The first job checks whether Wan2.2-Animate can train a LoRA on one L40S. DiffSy
    - also writes `compare/<shot>.mp4`: guide (held-out drawing or input pose) | base | mid (`--mid`, default middle checkpoint) | final
 7. Compare gate-v2 with gate-v1 -> if pose still fails -> pose renderer next (face + hand keypoints, bigger rig motion), then spec §7 routes
 
+### Gate-v2 result (train-v2, step-300 / step-500)
+
+- Held-out full-body clips -> source drawings barely move (pose centroid 6-8 px, tail flick) -> near-static output is faithful
+- Flicker -> per-frame change of LoRA renders (1.4-3.3) below the held-out drawings' own boil (1.8-7.6) -> learned pencil style
+- `wave` -> rig input too small (elbow fixed, wrist ~85 px of 1080) -> input issue
+- `jump` -> input lifts the body ~22 % and raises arms overhead; base and LoRA keep hands at the chin -> pose following fails
+- Identity -> hair/face morph between frames; step-500 drops the tail in `wave` / `jump`
+
+### Next: synthetic hands + wider wave
+
+Wan's pose encoder only saw pose images with hands; ours had none. `--hands` draws a template
+hand along the elbow -> wrist direction (`pipeline/pose/render.py`), identical for drawings and rig.
+
+- Built locally -> `outputs/plan3/dataset-v3/` (dataset-v2 clips, 512², 9 frames, hands) + `outputs/plan3/rig-v2/` (hands, new wave: wrist sweeps ~150 px)
+1. WinSCP -> upload `dataset-v3/` and `rig-v2/` to the server's `outputs/plan3/`; `git pull`
+2. Cheap check (~0.5 GPU-h) -> `bash train/submit_render.sh gate outputs/plan3/gate-v3a base,step-500 outputs/plan3/train-v2 outputs/plan3/dataset-v3 outputs/plan3/rig-v2`
+   - base is the clean signal (step-500 never saw hands) -> does base now follow `jump` arms and the wider `wave`?
+3. Hands help -> train-v3: `python -m pipeline.slurm.submit --train --dataset outputs/plan3/dataset-v3 --out outputs/plan3/train-v3` (~1.2 GPU-h)
+4. Gate-v3 -> `... gate outputs/plan3/gate-v3 base,step-300,step-500 outputs/plan3/train-v3 outputs/plan3/dataset-v3 outputs/plan3/rig-v2`
+5. Locally -> `uv run python -m train.gate sheets --run outputs/plan3/gate-v3 --dataset outputs/plan3/dataset-v3 --rig outputs/plan3/rig-v2` -> review `compare/`
+6. Hands don't help -> spec §7 routes
+
 ### Gate shots
 
 | Shot | Source | Target column |
@@ -161,6 +183,7 @@ python -m pipeline.prep.wan_dataset --out outputs/plan3/dataset
 python -m pipeline.pose.shot --pose wave --expression neutral --size 384 --frames 33 --out outputs/plan3/rig/wave
 python -m pipeline.pose.shot --pose jump --expression shocked --size 384 --frames 33 --out outputs/plan3/rig/jump
 python -m pipeline.pose.shot --shot-script train/gate_side_view.py --expression neutral --size 384 --frames 33 --out outputs/plan3/rig/side-view
+# hands variants (dataset-v3, rig-v2): add --hands; dataset-v3 uses --size 512
 ```
 
 `bundle.json` identifies each clip's sequence, matched frame IDs, reference ID and files. `train.csv` includes only reviewed, unique cat-ear drawings. Clips preserve the source drawing holds at 16 fps. The exporter breaks the clip at a cut, a missing face crop or an excluded drawing. `probe.csv` selects two of the training clips. `holdout.csv` contains clips from the full-body sequence `43969809945/s001` and the close-up sequence `40931624627/s057`. The rig shots use the full-body reference `40931624627/0017`.

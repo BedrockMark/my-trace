@@ -1,7 +1,8 @@
 import av
 import numpy as np
+import pytest
 
-from pipeline.pose.render import render_pose, to_humanapi_meta, write_pose_video
+from pipeline.pose.render import render_pose, synthetic_hand, to_humanapi_meta, write_pose_video
 from pipeline.pose.schema import Skeleton
 
 
@@ -23,6 +24,41 @@ def test_meta_is_normalised():
     np.testing.assert_allclose(m["keypoints_body"][1], (0.5, 0.5, 1.0))
     assert m["keypoints_left_hand"].shape == (21, 3) and not m["keypoints_left_hand"].any()
     assert m["keypoints_right_hand"].shape == (21, 3) and not m["keypoints_right_hand"].any()
+
+
+def arm(elbow=(500, 500), wrist=(500, 600), conf=1.0) -> Skeleton:
+    body = np.zeros((20, 3))
+    body[3] = body[6] = (*elbow, conf)
+    body[4] = body[7] = (*wrist, conf)
+    return Skeleton("v/0000", 1080, 1080, body)
+
+
+def test_synthetic_hand_extends_past_the_wrist_along_the_forearm():
+    s = arm()
+    right, left = synthetic_hand(s.body, "r"), synthetic_hand(s.body, "l")
+    assert right.shape == (21, 3)
+    np.testing.assert_allclose(right[0], (500, 600, 1))
+    assert (right[1:, 1] > 600).all()
+    assert np.hypot(*(right[12, :2] - right[0, :2])) == pytest.approx(0.6 * 100)
+    # Mirrored thumbs, shared middle finger.
+    assert right[4, 0] < 500 < left[4, 0]
+    np.testing.assert_allclose(right[9:13, 1], left[9:13, 1])
+
+
+def test_synthetic_hand_inherits_arm_confidence_and_skips_degenerate_arms():
+    assert (synthetic_hand(arm(conf=0.3).body, "r")[:, 2] == 0.3).all()
+    assert not synthetic_hand(arm(wrist=(500, 500)).body, "r").any()
+
+
+def test_hands_are_drawn_only_when_requested():
+    s = arm()
+    s.body[[3, 4, 6, 7], 2] = 0.0  # hide the arms; only hands may draw
+    assert not render_pose(s).any()
+    hand_only = arm()
+    without, with_hands = render_pose(hand_only), render_pose(hand_only, hands=True)
+    assert not without[640:680].any() and with_hands[640:680].any()
+    meta = to_humanapi_meta(hand_only, hands=True)
+    assert meta["keypoints_right_hand"][:, :2].max() <= 1
 
 
 def test_render_draws_near_joints():

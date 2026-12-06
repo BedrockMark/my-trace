@@ -22,6 +22,7 @@ def plan3(tmp_path, monkeypatch):
     root = tmp_path / "plan3"
     monkeypatch.setattr(gate, "ROOT", root)
     monkeypatch.setattr(gate, "DATASET", root / "dataset")
+    monkeypatch.setattr(gate, "RIG", root / "rig")
     rows = []
     for shot in gate.SHOTS:
         directory = shot.directory
@@ -47,6 +48,15 @@ def test_every_shot_loads_33_synchronized_frames_at_render_size(plan3):
         assert inputs["input_image"].size == inputs["animate_pose_video"][0].size == (512, 512)
     close_up, _ = gate.load_shot(gate.SHOTS[0], PROMPT)
     assert close_up["animate_pose_video"][0].size == (512, 512)
+
+
+def test_512_datasets_scale_the_close_up_crop(plan3):
+    shot = gate.SHOTS[0]
+    for name in ("src_pose.mp4", "target.mp4"):
+        write_video(shot.directory / name, 9, 512, "black" if name == "src_pose.mp4" else "gray")
+    Image.new("RGB", (512, 512), "white").save(shot.directory / "src_ref.png")
+    inputs, target = gate.load_shot(shot, PROMPT)
+    assert len(target) == 33 and inputs["input_image"].size == (512, 512)
 
 
 def test_six_shots_cover_three_held_out_clips_and_three_rig_shots():

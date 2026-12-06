@@ -110,11 +110,18 @@ def get_up(rig, scene, frames):
                                    (0.6, CROUCH, 0), (0.9, {}, 0), (1, {}, 0)])
 
 
+WAVE_OUT, WAVE_IN = (10, 100), (80, 118)  # (forearm, upper-arm) swing angles in degrees
+
+
 def wave(rig, scene, frames):
-    for fraction, elbow in ((0, 50), (0.25, 111), (0.5, 67), (0.75, 110), (1, 73)):
-        key_pose(rig, scene, at(fraction, frames), {
-            "r_upper_arm": (-12, 77, 0), "r_forearm": (-10, elbow, 0),
-            "r_hand": (-7, 12, 0), "head": (0, -7, 0), "tail_2": (0, 0, elbow / 9),
+    """Three wide swings of the raised right arm, with the head and spine leaning along."""
+    for step in range(7):
+        elbow, shoulder = WAVE_IN if step % 2 else WAVE_OUT
+        sway = (elbow - 45) / 12
+        key_pose(rig, scene, at(step / 6, frames), {
+            "r_upper_arm": (-12, shoulder, 0), "r_forearm": (-10, elbow, 0),
+            "r_hand": (-7, 12, 0), "spine": (0, sway / 2, 0), "head": (0, -7 + sway, 0),
+            "tail_2": (0, 0, elbow / 6),
         })
 
 
