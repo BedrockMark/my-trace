@@ -1,4 +1,4 @@
-"""Submit the Wan compatibility job from the synced checkout."""
+"""Submit a Wan Animate probe or training job from the synced checkout."""
 
 import argparse
 import os
@@ -9,6 +9,7 @@ import sys
 
 from pipeline.env import PROJECT_ROOT, load_env
 from train.animate_models import MODELS_DIR, check_model_files
+from train.animate_probe import read_dataset
 
 
 def probe_command(root, dataset, trainer, output):
@@ -34,10 +35,15 @@ def main():
     parser.add_argument("--dataset", type=Path, default=Path("outputs/plan3/dataset"))
     parser.add_argument("--trainer", type=Path, default=Path(".temp/DiffSynth-Studio"))
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--train", action="store_true", help="Train for 10 epochs on train.csv")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     try:
         command = probe_command(PROJECT_ROOT, args.dataset, args.trainer, args.out)
+        if args.train:
+            read_dataset((PROJECT_ROOT / args.dataset).resolve(), "train.csv")
+            command.insert(2, "--job-name=trace-animate-train")
+            command.append("--train")
         offline = os.environ.get("DIFFSYNTH_SKIP_DOWNLOAD", "True").lower() == "true"
         if offline:
             command.insert(2, "--export=ALL,DIFFSYNTH_SKIP_DOWNLOAD=True")

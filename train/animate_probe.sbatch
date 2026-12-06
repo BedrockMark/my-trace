@@ -10,8 +10,8 @@
 
 set -euo pipefail
 
-if [[ $# != 4 ]]; then
-    echo 'Submit with python -m pipeline.slurm.submit --out outputs/plan3/probe' >&2
+if [[ $# -lt 4 || $# -gt 5 ]]; then
+    echo 'Submit with python -m pipeline.slurm.submit [--train] --out RUN_DIRECTORY' >&2
     exit 2
 fi
 
@@ -20,4 +20,4 @@ module load cuda
 export PYTHONUNBUFFERED=1
 export DIFFSYNTH_MODEL_BASE_PATH="$PWD/.temp/diffsynth-models"
 export DIFFSYNTH_DOWNLOAD_SOURCE=modelscope
-exec "$1" train/animate_probe.py --dataset "$2" --trainer "$3" --out "$4"
+exec "$1" train/animate_probe.py --dataset "$2" --trainer "$3" --out "$4" "${@:5}"

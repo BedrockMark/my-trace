@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shlex
 import sys
 
 import pytest
@@ -77,3 +78,33 @@ def test_probe_rejects_duplicate_clip_and_paths_outside_the_bundle(tmp_path):
         animate_probe.read_probe(tmp_path)
     csv.write_text(header + line + line.replace("target.mp4", "other.mp4"))
     assert animate_probe.read_probe(tmp_path) == (384, 9)
+
+
+def test_formal_training_checks_full_manifest_and_requests_training_job(tmp_path, monkeypatch, capsys):
+    (tmp_path / ".env").write_text("EMAIL=jobs@example.org\n")
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    (tmp_path / "trainer").mkdir()
+    (dataset / "bundle.json").write_text(json.dumps({"size": 384, "frames": 9, "fps": 16}))
+    for name in ("target.mp4", "other.mp4", "pose.mp4", "face.mp4", "ref.png"):
+        (dataset / name).touch()
+    (dataset / "train.csv").write_text(
+        "video,animate_pose_video,animate_face_video,src_ref,prompt\n"
+        "target.mp4,pose.mp4,face.mp4,ref.png,caption\n"
+        "other.mp4,pose.mp4,face.mp4,ref.png,caption\n"
+        "third.mp4,pose.mp4,face.mp4,ref.png,caption\n"
+    )
+    monkeypatch.setattr(submit, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["submit", "--train", "--dataset", "dataset", "--trainer", "trainer",
+                                     "--out", "runs/train", "--dry-run"])
+
+    with pytest.raises(SystemExit) as exc:
+        submit.main()
+    assert exc.value.code == 2
+    assert "third.mp4" in capsys.readouterr().err
+
+    (dataset / "third.mp4").touch()
+    submit.main()
+    args = shlex.split(capsys.readouterr().out)
+    assert "--job-name=trace-animate-train" in args
+    assert args[-1] == "--train"

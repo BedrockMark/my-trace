@@ -53,13 +53,27 @@ probe_python=.temp/diffsynth-venv/bin/python
 "$probe_python" -m pipeline.slurm.submit --out outputs/plan3/probe
 ```
 
-Slurm prints the job ID. Check the queue with `squeue -u "$USER"` or wait for the email. When the job ends, use WinSCP to download `outputs/plan3/probe/` and the matching `outputs/plan3/slurm-logs/trace-animate-probe-<job-id>.log` from the server. A successful run writes `probe-result.json`, `loss.csv` and `step-2.safetensors` in `probe/`. Send back the log if the job fails before it creates the output folder. Bring the result and log into this chat so we can choose the first training configuration.
+Slurm prints the job ID. Check the queue with `squeue -u "$USER"` or wait for the email. When the job ends, use WinSCP to download `outputs/plan3/probe/` and the matching `outputs/plan3/slurm-logs/trace-animate-probe-<job-id>.log` from the server. A successful run writes `probe-result.json`, `tensorboard_log/loss.csv` and `step-2.safetensors` in `probe/`. Send back the log if the job fails before it creates the output folder. Bring the result and log into this chat so we can choose the first training configuration.
 
 ### Cluster notes
 
 The job requests one `gpu:l40s:1`, 96 GB system RAM and at most three hours. On clusters where compute nodes can reach ModelScope, set `DIFFSYNTH_SKIP_DOWNLOAD=False` when submitting to allow downloads in the batch job. [DiffSynth Wan model loader](https://github.com/modelscope/DiffSynth-Studio/blob/32ef37e4fc38400f9fe14b1affd335dad9cdf50d/diffsynth/pipelines/wan_video.py)
 
 Use a new `--out` directory for retries. The probe measures GPU capacity, peak CUDA reserved memory and elapsed time. Use the measured headroom and step timing to choose the first training run's clip size and checkpoint interval. If the memory check fails, the next candidate in the design is pose-guided Wan2.1 VACE.
+
+## Train the first adapter
+
+After a successful probe, sync this code to the cluster and use the same staged models and dataset. Run from the server checkout root.
+
+```bash
+probe_python=.temp/diffsynth-venv/bin/python
+"$probe_python" -m pipeline.slurm.submit --train --out outputs/plan3/train-v1 --dry-run
+"$probe_python" -m pipeline.slurm.submit --train --out outputs/plan3/train-v1
+```
+
+The first run starts a fresh rank-8 LoRA. It uses every clip in `train.csv` for 10 epochs at the probe's 384×384 resolution, 9 frames and learning rate of `1e-4`. With the current 12 clips, it runs 120 optimizer steps and saves every 24 steps. The run still requests one L40S and keeps CPU model offload and gradient checkpointing.
+
+Use the printed job ID to find `outputs/plan3/slurm-logs/trace-animate-train-<job-id>.log`. On success, retrieve `outputs/plan3/train-v1/`, which contains `tensorboard_log/loss.csv`, `training-result.json` and the LoRA checkpoints through `step-120.safetensors`. Use the three clips in `holdout.csv` and the rig shots for the review below.
 
 ## Prepare the inputs locally
 
