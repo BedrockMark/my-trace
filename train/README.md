@@ -91,6 +91,8 @@ python -m pipeline.pose.shot --shot-script train/gate_side_view.py --expression 
 ## Review the first trained adapter
 
 For the paired close-up and wave, run `bash train/submit_compare.sh` from the cluster checkout root.
+It checks PyAV and the H.264 encoder before requesting a GPU. If that check fails, run
+`.temp/diffsynth-venv/bin/python -m pip install --upgrade av` on the login node and retry.
 The submitter requests end and failure emails at the address in `.env`.
 Slurm writes the log to `outputs/plan3/compare-<job-id>.log`.
 The renderer writes `close-up.mp4` and `wave.mp4` to the adjacent `compare-<job-id>/` folder.
