@@ -4,6 +4,8 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=96G
 #SBATCH --time=03:00:00
+#SBATCH --mail-type=END,FAIL
+#SBATCH --output=outputs/plan3/compare-%j.log
 
 set -euo pipefail
 module load cuda

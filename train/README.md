@@ -90,4 +90,10 @@ python -m pipeline.pose.shot --shot-script train/gate_side_view.py --expression 
 
 ## Review the first trained adapter
 
+For the paired close-up and wave, run `bash train/submit_compare.sh` from the cluster checkout root.
+The submitter requests end and failure emails at the address in `.env`.
+Slurm writes the log to `outputs/plan3/compare-<job-id>.log`.
+The renderer writes `close-up.mp4` and `wave.mp4` to the adjacent `compare-<job-id>/` folder.
+For earlier jobs submitted with the original script, check `./slurm-<job-id>.out` in the submission directory.
+
 Generate samples from the three held-out clips and the three rig shots. In each contact sheet, show the generated drawing and input pose beside the matched held-out drawing or, for rig shots, the canonical reference. For every generated drawing, record whether the expected ears, tail, hair length and face are consistent and whether the pose matches. Mark regions outside the framing as unobservable, and include the numerator and denominator for the 80% identity threshold. Include a pencil-style verdict based on the side-by-side frames. The user decides sample sufficiency from those sheets and verdicts before any reserve data is added.
