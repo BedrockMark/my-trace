@@ -73,6 +73,31 @@ hand along the elbow -> wrist direction (`pipeline/pose/render.py`), identical f
 5. Locally -> `uv run python -m train.gate sheets --run outputs/plan3/gate-v3 --dataset outputs/plan3/dataset-v3 --rig outputs/plan3/rig-v2` -> review `compare/`
 6. Hands don't help -> spec §7 routes
 
+### Next: in-dataset replay (capacity check)
+
+`train/replay.py` -> the longest unbroken training stretch: video `43969809945` frames 83-556 = shots s002-s019, 15.8 s, 253 frames at 16 fps.
+- One generation per shot (whole shot, no 9-frame windows; longest = s009, 49 frames); stitched back in source order
+- s010 replays held-out s001 -> kept for continuity, labelled and scored apart
+- s009 -> 23 frames borrow the nearest face crop (12 drawings had none)
+- Score -> line F (pencil-line pixels matched within ~2 px, 1.0 = same drawing) per shot and variant
+
+1. Built locally -> `outputs/plan3/replay-v1/` (512², no hands = matches train-v2); WinSCP -> server `outputs/plan3/`; `git pull`
+2. Submit (~1.2 GPU-h for 3 variants) -> `bash train/submit_render.sh replay outputs/plan3/replay-v1-run base,step-300,step-500 outputs/plan3/train-v2 outputs/plan3/replay-v1`
+3. Download `replay-v1-run/` -> `uv run python -m train.replay sheets --replay outputs/plan3/replay-v1 --run outputs/plan3/replay-v1-run`
+   - `replay.mp4` (source | pose | base | step-300 | step-500), `sheet.png` (middle frame per shot), `scores.csv`, `summary.md`
+4. Read -> step-500 line F ≫ base on trained shots = memorized; ≈ base = adapter too weak -> proposals below
+
+### Proposals for train-v3+
+
+train-v2 facts: loss flat after ~step 50 (0.07 ± 0.05), peak 16 / 48 GB, 8.8 s/step, rank 8 on q/k/v/o only, 9-frame clips, 46 of 100 clips static.
+- Longer clips -> 9 -> 17 or 25 frames; fill missing face crops (as in replay) -> s009 becomes one 49-frame run; fewer ping-pong / static clips
+  - 9 frames = 2 latents -> motion and temporal identity barely trained; memory headroom covers it
+- Capacity -> rank 8 -> 32, add `ffn.0,ffn.2` targets -> identity traits (tail, hoodie) live outside attention
+- Static clips -> sample at ≤ 1/4 weight (or drop half) -> 46 % of steps teach "do not move"
+- Hands -> train-v3 on dataset-v3 only if gate-v3b base follows hands better; else keep dataset-v2 poses
+- LR / steps -> 1e-4 -> 2e-4 with cosine decay; judge by replay line F per checkpoint, not loss (flat, noise-dominated)
+- Overfit probe first (cheap) -> train only on replay shots ~300 steps; if replay line F stays near base -> conditioning/pipeline limit, not data
+
 ### Gate shots
 
 | Shot | Source | Target column |
