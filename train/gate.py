@@ -119,6 +119,32 @@ def render_path(run, variant, shot):
     return run / "renders" / variant / f"{shot.name}.mp4"
 
 
+def run_inputs(run, checkpoints=None):
+    """Return the inputs this process would render with, or the ones recorded for the run."""
+    current = {"dataset": DATASET.as_posix(), "rig": RIG.as_posix()}
+    if checkpoints is not None:
+        current["checkpoints"] = Path(checkpoints).as_posix()
+    path = run / "inputs.json"
+    if path.is_file():
+        return current, json.loads(path.read_text(encoding="utf-8"))
+    if (run / "renders").is_dir():  # runs from before inputs.json used the default inputs
+        return current, {"dataset": (ROOT / "dataset").as_posix(), "rig": (ROOT / "rig").as_posix()}
+    return current, None
+
+
+def check_inputs(run, checkpoints):
+    """Refuse to resume a run into renders made from other inputs, and record them for a new run."""
+    current, recorded = run_inputs(run, checkpoints)
+    if recorded is None:
+        run.mkdir(parents=True, exist_ok=True)
+        (run / "inputs.json").write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
+        return
+    clashes = {key: (recorded[key], current[key]) for key in recorded if recorded[key] != current[key]}
+    if clashes:
+        details = "; ".join(f"{key}: run has {old}, asked for {new}" for key, (old, new) in clashes.items())
+        raise ValueError(f"{run} was rendered from other inputs ({details}). Use a new run directory.")
+
+
 def render(run, variants, checkpoints, seed):
     from train.animate_compare import generate, load_pipeline
     from train.animate_models import MODELS_DIR, check_model_files
@@ -127,6 +153,8 @@ def render(run, variants, checkpoints, seed):
     shots = {shot.name: load_shot(shot, text) for shot in SHOTS}
     paths = {variant: checkpoint_path(variant, checkpoints) for variant in variants}
     check_model_files(MODELS_DIR)
+    check_inputs(run, checkpoints)
+    print(f"Inputs: {json.dumps(run_inputs(run, checkpoints)[0])}", flush=True)
     todo = [(v, s) for v in variants for s in SHOTS if not render_path(run, v, s).is_file()]
     print(f"{len(todo)} of {len(variants) * len(SHOTS)} renders left in {run}", flush=True)
     if not todo:
@@ -167,10 +195,15 @@ def rendered_variants(run):
 
 
 def comparison_variants(variants, mid=None):
-    """Pick base, a mid-training checkpoint and the final checkpoint from ordered variants."""
+    """Pick base, a mid-training checkpoint and the final checkpoint from ordered variants.
+
+    With a single checkpoint there is no mid one: return base and that checkpoint.
+    """
     trained = [v for v in variants if v != "base"]
-    if "base" not in variants or len(trained) < 2:
-        raise ValueError(f"Need base and at least two checkpoints, got {', '.join(variants)}")
+    if "base" not in variants or not trained:
+        raise ValueError(f"Need base and at least one checkpoint, got {', '.join(variants)}")
+    if len(trained) == 1 and mid is None:
+        return "base", trained[0]
     if mid is None:
         mid = trained[(len(trained) - 1) // 2]
     elif mid not in trained[:-1]:
@@ -193,7 +226,7 @@ def contact_sheet(columns, labels, rows):
 
 def sheets(run, mid=None):
     variants = rendered_variants(run)
-    picked = comparison_variants(variants, mid) if len(variants) >= 3 else None
+    picked = comparison_variants(variants, mid) if len(variants) >= 2 else None
     text = prompt()
     for folder in ("sheets", "videos", "compare"):
         (run / folder).mkdir(exist_ok=True)
@@ -210,7 +243,7 @@ def sheets(run, mid=None):
             renders = dict(zip(variants, generated))
             save_video(run / "compare" / f"{shot.name}.mp4", panel_frames(
                 [guide, *(renders[v] for v in picked)],
-                [shot.guide_label, "Base Wan", f"Mid: {picked[1]}", f"Final: {picked[2]}"]))
+                [shot.guide_label, "Base Wan", *(f"Mid: {v}" for v in picked[1:-1]), f"Final: {picked[-1]}"]))
         rows += [dict(shot=shot.name, frame=frame, variant=v) for v in variants if v != "base"
                  for frame in shot.sheet_frames]
     verdicts = run / "verdicts.csv"
@@ -269,11 +302,18 @@ def main():
     parser.add_argument("--variants", default="base,step-72,step-120")
     parser.add_argument("--checkpoints", type=Path, default=CHECKPOINTS)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--dataset", type=Path, default=DATASET, help="Dataset with the held-out clips")
-    parser.add_argument("--rig", type=Path, default=RIG, help="Folder with the wave, jump and side-view shots")
+    parser.add_argument("--dataset", type=Path, help=f"Dataset with the held-out clips (default {DATASET}, "
+                        "or the run's recorded one for sheets)")
+    parser.add_argument("--rig", type=Path, help=f"Folder with the wave, jump and side-view shots (default {RIG}, "
+                        "or the run's recorded one for sheets)")
     parser.add_argument("--mid", help="Mid-training checkpoint for the compare videos (default: middle one)")
     args = parser.parse_args()
-    globals().update(DATASET=args.dataset, RIG=args.rig)
+    recorded = run_inputs(args.run)[1] if args.command == "sheets" else None
+    for name, value in (("DATASET", args.dataset), ("RIG", args.rig)):
+        if value is None and recorded:
+            value = Path(recorded[name.lower()])
+        if value is not None:
+            globals()[name] = value
     if args.command == "render":
         render(args.run, [v.strip() for v in args.variants.split(",") if v.strip()], args.checkpoints, args.seed)
     elif args.command == "sheets":

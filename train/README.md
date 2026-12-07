@@ -64,7 +64,9 @@ hand along the elbow -> wrist direction (`pipeline/pose/render.py`), identical f
 
 - Built locally -> `outputs/plan3/dataset-v3/` (dataset-v2 clips, 512², 9 frames, hands) + `outputs/plan3/rig-v2/` (hands, new wave: wrist sweeps ~150 px)
 1. WinSCP -> upload `dataset-v3/` and `rig-v2/` to the server's `outputs/plan3/`; `git pull`
-2. Cheap check (~0.5 GPU-h) -> `bash train/submit_render.sh gate outputs/plan3/gate-v3a base,step-500 outputs/plan3/train-v2 outputs/plan3/dataset-v3 outputs/plan3/rig-v2`
+2. Cheap check (~0.5 GPU-h) -> `bash train/submit_render.sh gate outputs/plan3/gate-v3b base,step-500 outputs/plan3/train-v2 outputs/plan3/dataset-v3 outputs/plan3/rig-v2`
+   - gate-v3a (job before `git pull`) rendered the old inputs -> byte-identical to gate-v2; discard it
+   - first log lines print `Inputs: {...}` -> must name `dataset-v3` and `rig-v2`; each run records `inputs.json` and refuses a resume with other inputs
    - base is the clean signal (step-500 never saw hands) -> does base now follow `jump` arms and the wider `wave`?
 3. Hands help -> train-v3: `python -m pipeline.slurm.submit --train --dataset outputs/plan3/dataset-v3 --out outputs/plan3/train-v3` (~1.2 GPU-h)
 4. Gate-v3 -> `... gate outputs/plan3/gate-v3 base,step-300,step-500 outputs/plan3/train-v3 outputs/plan3/dataset-v3 outputs/plan3/rig-v2`

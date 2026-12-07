@@ -1,4 +1,5 @@
 import csv
+import json
 
 import av
 
@@ -111,8 +112,31 @@ def test_comparison_variants_pick_base_mid_and_final():
     assert gate.comparison_variants(["base", "step-100", "step-200", "step-500"], "step-100")         == ("base", "step-100", "step-500")
     with pytest.raises(ValueError):
         gate.comparison_variants(["base", "step-300", "step-500"], "step-500")
+    assert gate.comparison_variants(["base", "step-500"]) == ("base", "step-500")
     with pytest.raises(ValueError):
-        gate.comparison_variants(["base", "step-500"])
+        gate.comparison_variants(["base", "step-500"], "step-500")
+    with pytest.raises(ValueError):
+        gate.comparison_variants(["base"])
+
+
+def test_render_inputs_are_recorded_and_mismatched_resumes_refused(plan3, monkeypatch):
+    run = plan3 / "gate-v9"
+    gate.check_inputs(run, plan3 / "train")
+    recorded = json.loads((run / "inputs.json").read_text(encoding="utf-8"))
+    assert recorded["rig"] == (plan3 / "rig").as_posix()
+    gate.check_inputs(run, plan3 / "train")  # same inputs resume
+    monkeypatch.setattr(gate, "RIG", plan3 / "rig-v2")
+    with pytest.raises(ValueError, match="rig: run has"):
+        gate.check_inputs(run, plan3 / "train")
+
+
+def test_runs_without_inputs_json_count_as_default_inputs(plan3, monkeypatch):
+    run = plan3 / "gate-v2"
+    write_video(gate.render_path(run, "base", gate.SHOTS[0]), 33, 512)
+    gate.check_inputs(run, plan3 / "train")
+    monkeypatch.setattr(gate, "DATASET", plan3 / "dataset-v3")
+    with pytest.raises(ValueError, match="dataset: run has"):
+        gate.check_inputs(run, plan3 / "train")
 
 
 def verdict(variant, ears="y", tail="y", hair="y", face="y", pencil="y", pose="y"):
